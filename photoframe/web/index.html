@@ -1,0 +1,1264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Frame</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='20' rx='3' fill='%23e8a55a'/%3E%3Cpath d='M6 23l7-8 5 6 3-3 5 5z' fill='%231a1714'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f4f1ec; --panel: #ffffff; --panel-2: #ece7df; --line: #ddd5c9;
+  --text: #221e1a; --muted: #776e63; --accent: #c4772b; --accent-ink: #ffffff;
+  --danger: #b3362b; --ok: #3f8a4f; --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.05);
+  --bar: #c4772b; --warn: #9a6400;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141210; --panel: #1d1a17; --panel-2: #27231f; --line: #34302a;
+    --text: #efe9e1; --muted: #9b9186; --accent: #e8a55a; --accent-ink: #1a1410;
+    --danger: #e0675b; --ok: #6cc07d; --shadow: none;
+    --bar: #c98236; --warn: #e2b54e;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px 64px; }
+
+header.top { display: flex; align-items: center; gap: 12px; padding: 18px 0 14px; }
+.brand { font-weight: 650; font-size: 18px; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.dot.live { background: var(--ok); }
+header.top .spacer { flex: 1; }
+
+.btn {
+  border: 1px solid var(--line); background: var(--panel); border-radius: 10px;
+  padding: 8px 14px; display: inline-flex; align-items: center; gap: 8px; line-height: 1.2;
+}
+.btn:hover { border-color: var(--muted); }
+a.btn { color: var(--text); text-decoration: none; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn.danger { color: var(--danger); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn svg { width: 18px; height: 18px; }
+
+/* ---- Now on TV ---- */
+.now {
+  display: grid; grid-template-columns: minmax(0, 360px) 1fr; gap: 20px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; box-shadow: var(--shadow);
+}
+.screen {
+  aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; position: relative;
+  display: flex; align-items: center; justify-content: center; color: #8d857b; font-size: 13px;
+}
+.screen img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.now-info { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+.now-name { font-size: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.now-meta { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.progress { height: 4px; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
+.progress > div { height: 100%; width: 0; background: var(--accent); border-radius: 4px; }
+.controls { display: flex; gap: 10px; align-items: center; }
+.ctl {
+  width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel-2);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.ctl:hover { border-color: var(--muted); }
+.ctl svg { width: 22px; height: 22px; }
+.ctl.big { width: 60px; height: 60px; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.ctl.big svg { width: 26px; height: 26px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip {
+  border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.chip:hover { border-color: var(--muted); }
+.chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.custom { width: 100px; border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 14px; }
+.custom.on { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 14px; }
+.switch input { appearance: none; width: 38px; height: 22px; border-radius: 11px; background: var(--panel-2); border: 1px solid var(--line); position: relative; margin: 0; cursor: pointer; transition: background .15s; }
+.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
+.switch input:checked { background: var(--accent); border-color: var(--accent); }
+.switch input:checked::after { transform: translateX(16px); background: var(--accent-ink); }
+
+/* ---- Upload ---- */
+.drop {
+  margin-top: 20px; border: 1.5px dashed var(--line); border-radius: 16px; padding: 22px; text-align: center; color: var(--muted);
+  transition: border-color .15s, background .15s;
+}
+.drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.drop strong { color: var(--text); }
+.drop label { color: var(--accent); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.drop input { display: none; }
+.uploads { margin-top: 12px; display: grid; gap: 6px; text-align: left; }
+.up { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 13px; }
+.up .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.up .bar { grid-column: 1 / -1; height: 3px; background: var(--panel-2); border-radius: 3px; overflow: hidden; }
+.up .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.up.done .bar > div { background: var(--ok); }
+.up.err .s { color: var(--danger); }
+
+/* ---- Library ---- */
+.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 28px 0 12px; }
+.toolbar h2 { font-size: 16px; margin: 0; font-weight: 650; }
+.toolbar .count { color: var(--muted); font-size: 14px; }
+.toolbar .spacer { flex: 1; }
+.hint { color: var(--muted); font-size: 13px; margin: -4px 0 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.card {
+  position: relative; border-radius: 10px; overflow: hidden; background: var(--panel-2); aspect-ratio: 1;
+  cursor: pointer; outline: 2px solid transparent; outline-offset: -2px; transition: outline-color .1s, opacity .15s;
+}
+.card img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.card .cap {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 8px 6px; font-size: 12px; color: #fff;
+  background: linear-gradient(transparent, rgba(0,0,0,.65)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.card.off img { opacity: .35; filter: grayscale(1); }
+.tag { position: absolute; top: 6px; left: 6px; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: rgba(0,0,0,.65); color: #fff; }
+.tag.tv { background: var(--accent); color: var(--accent-ink); }
+.card.current { outline-color: var(--accent); }
+.card.dragging { opacity: .35; }
+.check {
+  position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%;
+  border: 2px solid #fff; background: rgba(0,0,0,.35); display: none;
+}
+.selecting .check { display: block; }
+.card.sel { outline-color: var(--accent); }
+.card.sel .check { background: var(--accent); border-color: var(--accent); }
+.card.sel .check::after { content: ""; position: absolute; left: 7px; top: 3px; width: 5px; height: 10px; border: solid var(--accent-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.empty { color: var(--muted); padding: 40px 0; text-align: center; }
+.toolbar .search { width: 200px; padding: 7px 12px; }
+.toolbar .filter { width: auto; padding: 7px 10px; }
+.more { display: flex; justify-content: center; padding: 18px 0; min-height: 40px; }
+@media (max-width: 720px) { .toolbar .search { flex: 1; width: auto; min-width: 0; } }
+
+/* ---- Dialogs ---- */
+dialog {
+  border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text);
+  padding: 0; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+}
+dialog::backdrop { background: rgba(0,0,0,.55); }
+.dlg { padding: 18px; display: grid; gap: 14px; }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dlg-head h3 { margin: 0; font-size: 17px; }
+.x { border: 0; background: transparent; font-size: 22px; line-height: 1; padding: 4px 8px; color: var(--muted); }
+.preview { background: #000; border-radius: 10px; overflow: hidden; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; }
+.preview img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.field { display: grid; gap: 6px; }
+.field > span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.text { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 8px 12px; width: 100%; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 7px 14px; }
+.seg button.on { background: var(--text); color: var(--bg); }
+.meta { color: var(--muted); font-size: 13px; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+
+.toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); opacity: 0;
+  background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px;
+  transition: opacity .2s, transform .2s; pointer-events: none; max-width: calc(100vw - 32px); z-index: 10;
+}
+.toast.show { opacity: 1; transform: translateX(-50%); }
+.toast.bad { background: var(--danger); color: #fff; }
+
+/* ---- Tabs ---- */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 0 0 18px; }
+.tabs a { padding: 9px 14px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px;
+  border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tabs a:hover { color: var(--text); }
+.tabs a.on { color: var(--text); border-bottom-color: var(--accent); }
+
+/* ---- Shared panels ---- */
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); }
+.section-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 16px; font-weight: 650; margin: 28px 0 12px; }
+.section-title .sub { font-size: 13px; font-weight: 400; color: var(--muted); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; min-width: 0; }
+.tile .k { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted);
+  font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.tile .v { font-size: 24px; font-weight: 650; margin-top: 6px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.tile .s { font-size: 13px; color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; letter-spacing: .02em;
+  text-transform: none; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.badge.ok { color: var(--ok); } .badge.warn { color: var(--warn); } .badge.bad { color: var(--danger); } .badge.unk { color: var(--muted); }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 14px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
+.events { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.events li { display: grid; grid-template-columns: 120px 1fr; gap: 12px; }
+.events time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+/* ---- Chart (shows per day) ---- */
+.chart { position: relative; padding-left: 40px; }
+.chart .plot { position: relative; height: 150px; }
+.chart .gl { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+.chart .gl span { position: absolute; right: 100%; margin-right: 8px; transform: translateY(-50%); font-size: 11px;
+  color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chart .cols { position: absolute; inset: 0; display: grid; gap: 2px; }
+.chart .col { display: flex; align-items: flex-end; justify-content: center; height: 100%; outline: none; }
+.chart .b { width: min(60%, 26px); background: var(--bar); border-radius: 4px 4px 0 0; min-height: 0; }
+.chart .col:hover .b, .chart .col:focus-visible .b { opacity: .75; }
+.chart .col:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 4px; }
+.chart .xl { display: grid; gap: 2px; margin-top: 6px; }
+.chart .xl span { text-align: center; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chart .xl span.today { color: var(--text); font-weight: 700; }
+.tip { position: absolute; pointer-events: none; background: var(--text); color: var(--bg); font-size: 13px; padding: 6px 10px;
+  border-radius: 8px; white-space: nowrap; transform: translate(-50%, -100%); margin-top: -8px; opacity: 0; transition: opacity .1s; }
+.tip.show { opacity: 1; }
+details.table-view { margin-top: 10px; font-size: 13px; }
+details.table-view summary { cursor: pointer; color: var(--muted); }
+details.table-view table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-align: left; }
+
+/* ---- Recently shown strip ---- */
+.strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; }
+.strip button { border: 0; padding: 0; background: none; text-align: left; color: inherit; }
+.strip img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; background: var(--panel-2); }
+.strip span { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+/* ---- Per-photo statistics list ---- */
+.srows { display: grid; gap: 2px; }
+.srow { display: grid; grid-template-columns: 52px minmax(0, 1fr) 80px 120px 90px; gap: 12px; align-items: center;
+  padding: 6px 8px; border-radius: 10px; cursor: pointer; font-size: 14px; }
+.srow:hover { background: var(--panel-2); }
+.srow img { width: 52px; height: 52px; object-fit: cover; border-radius: 8px; display: block; background: var(--panel-2); }
+.srow .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow .num { text-align: right; font-variant-numeric: tabular-nums; }
+.srow.head { cursor: default; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.srow.head:hover { background: none; }
+@media (max-width: 720px) {
+  .srow { grid-template-columns: 44px minmax(0, 1fr) 56px; }
+  .srow img { width: 44px; height: 44px; }
+  .srow .wide { display: none; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tile { padding: 12px; }
+  .tile .v { font-size: 20px; }
+  .tile .k { flex-wrap: wrap; }
+  .events li { grid-template-columns: 1fr; gap: 0; }
+}
+
+@media (max-width: 720px) {
+  .now { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+  .controls { justify-content: center; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><span class="dot" id="dot"></span>Photo Frame</div>
+    <div class="spacer"></div>
+    <a class="btn" href="/docs" target="_blank" rel="noopener" title="Interactive REST API documentation">API</a>
+    <button class="btn" id="settingsBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+      Display
+    </button>
+  </header>
+
+  <nav class="tabs" aria-label="Sections">
+    <a href="#" data-view="frame">Frame</a>
+    <a href="#stats" data-view="stats">Statistics</a>
+    <a href="#health" data-view="health">Health</a>
+  </nav>
+
+  <div id="viewFrame">
+  <section class="now">
+    <div class="screen" id="screen"><span>Nothing on screen</span></div>
+    <div class="now-info">
+      <div>
+        <div class="label" id="nowLabel">Now on TV</div>
+        <div class="now-name" id="nowName">—</div>
+        <div class="now-meta" id="nowMeta">Connecting…</div>
+      </div>
+      <div class="progress"><div id="bar"></div></div>
+      <div class="controls">
+        <button class="ctl" data-ctl="prev" title="Previous photo (←)" type="button">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+        </button>
+        <button class="ctl big" data-ctl="toggle" id="playBtn" title="Pause / play (space)" type="button"></button>
+        <button class="ctl" data-ctl="next" title="Next photo (→)" type="button">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+        </button>
+      </div>
+      <div class="field">
+        <span>Time per photo</span>
+        <div class="row" id="intervals"></div>
+      </div>
+      <label class="switch"><input type="checkbox" id="shuffle"> Shuffle</label>
+    </div>
+  </section>
+
+  <section class="drop" id="drop">
+    <div><strong>Drop photos here</strong> or <label>choose files<input type="file" id="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"></label></div>
+    <div style="font-size:13px;margin-top:4px">JPEG, PNG, WebP, GIF, BMP</div>
+    <div class="uploads" id="uploads"></div>
+  </section>
+
+  <div class="toolbar" id="toolbar">
+    <h2>Library</h2><span class="count" id="count"></span>
+    <div class="spacer"></div>
+    <input class="text search" id="search" type="search" placeholder="Search by name" autocomplete="off">
+    <select class="text filter" id="filter" aria-label="Show">
+      <option value="all">All photos</option>
+      <option value="enabled">In slideshow</option>
+      <option value="hidden">Hidden</option>
+    </select>
+    <span id="normalTools"><button class="btn" id="selectBtn" type="button">Select</button></span>
+    <span id="selTools" class="row" hidden>
+      <button class="btn" id="selAll" type="button">All</button>
+      <button class="btn" id="selEnable" type="button">Include</button>
+      <button class="btn" id="selDisable" type="button">Hide</button>
+      <button class="btn danger" id="selDelete" type="button">Delete</button>
+      <button class="btn primary" id="selDone" type="button">Done</button>
+    </span>
+  </div>
+  <p class="hint" id="hint">Tap a photo for options. Drag photos to change the slideshow order.</p>
+  <div class="grid" id="grid"></div>
+  <div class="more" id="more"><button class="btn" id="moreBtn" type="button" hidden>Load more</button></div>
+  </div>
+
+  <!-- ===================== Statistics ===================== -->
+  <div id="viewStats" hidden>
+    <div class="tiles" id="statTiles"></div>
+
+    <div class="section-title">Shows per day <span class="sub">last 14 days</span></div>
+    <div class="panel">
+      <div class="chart" id="dailyChart"></div>
+      <details class="table-view"><summary>Show as table</summary><table id="dailyTable"></table></details>
+    </div>
+
+    <div class="section-title">Recently shown</div>
+    <div class="strip" id="recentStrip"></div>
+
+    <div class="section-title">All photos <span class="sub" id="srowCount"></span></div>
+    <div class="toolbar" style="margin-top:0">
+      <div class="seg" id="statSort">
+        <button type="button" data-v="most">Most shown</button>
+        <button type="button" data-v="least">Least shown</button>
+        <button type="button" data-v="recent">Recently shown</button>
+        <button type="button" data-v="longest">Longest on screen</button>
+        <button type="button" data-v="never">Never shown</button>
+      </div>
+      <div class="spacer"></div>
+      <input class="text search" id="statSearch" type="search" placeholder="Search by name" autocomplete="off">
+    </div>
+    <div class="srows" id="srows"></div>
+    <div class="more"><button class="btn" id="statMore" type="button" hidden>Load more</button></div>
+
+    <p class="muted" style="font-size:13px">
+      Counting since <span id="statSince">—</span>. Counts are saved every 15 minutes, so a power cut can lose the last few.
+      <button class="btn danger" id="statReset" type="button" style="margin-left:8px">Reset statistics</button>
+    </p>
+  </div>
+
+  <!-- ===================== Health ===================== -->
+  <div id="viewHealth" hidden>
+    <div class="tiles" id="healthTiles"></div>
+
+    <div class="section-title">Wi-Fi watchdog <span class="sub" id="wdSub"></span></div>
+    <div class="panel" id="wdPanel"></div>
+
+    <div class="section-title">Details</div>
+    <div class="panel"><dl class="kv" id="healthDetails"></dl></div>
+    <p class="muted" style="font-size:13px">Updates every 5 seconds while this page is open.</p>
+  </div>
+</div>
+
+<dialog id="photoDlg">
+  <form method="dialog" class="dlg" id="photoForm">
+    <div class="dlg-head"><h3>Photo</h3><button class="x" value="close" aria-label="Close">×</button></div>
+    <div class="preview"><img id="pImg" alt=""></div>
+    <div class="meta" id="pMeta"></div>
+    <label class="field"><span>File name</span>
+      <div class="row" style="flex-wrap:nowrap"><input class="text" id="pName" autocomplete="off"><button class="btn" type="button" id="pRename" hidden>Rename</button></div>
+    </label>
+    <div class="row">
+      <button class="btn primary" type="button" id="pShow">Show on TV now</button>
+      <button class="btn" type="button" id="pToggle"></button>
+    </div>
+    <div class="row">
+      <button class="btn" type="button" id="pEarlier">← Earlier</button>
+      <button class="btn" type="button" id="pLater">Later →</button>
+      <a class="btn" id="pOpen" target="_blank" rel="noopener" style="text-decoration:none">Open original</a>
+      <div style="flex:1"></div>
+      <button class="btn danger" type="button" id="pDelete">Delete</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="setDlg">
+  <form method="dialog" class="dlg">
+    <div class="dlg-head"><h3>Display</h3><button class="x" value="close" aria-label="Close">×</button></div>
+    <div class="field"><span>Transition</span>
+      <div class="seg" id="sTransition"><button type="button" data-v="fade">Fade</button><button type="button" data-v="none">Cut</button></div>
+    </div>
+    <label class="field"><span>Fade length: <b id="sFadeVal"></b></span>
+      <input type="range" id="sFade" min="200" max="3000" step="100">
+    </label>
+    <div class="field"><span>Photo fit</span>
+      <div class="seg" id="sFit"><button type="button" data-v="contain">Whole photo</button><button type="button" data-v="cover">Fill screen</button></div>
+    </div>
+    <div class="meta" id="sInfo"></div>
+    <div class="meta">On a Pi Zero, “Cut” is the lightest option; if fades look choppy on your TV, switch to it.</div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const INTERVALS = [[5, "5 s"], [10, "10 s"], [15, "15 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"]];
+const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>';
+
+let token = "";
+try { token = localStorage.getItem("pf-token") || ""; } catch (e) {}
+const PAGE = 60;
+const state = {
+  photos: [], total: 0, version: -1, query: "", filter: "all", loading: false,
+  status: null, statusAt: 0, settings: null, selecting: false, selected: new Set(), dlgName: null,
+};
+
+// ---------- API ----------
+function withToken(url) {
+  return token ? url + (url.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(token) : url;
+}
+function askToken() {
+  const t = prompt("This photo frame is protected. Enter the access token:");
+  if (t === null) throw new Error("Access token required");
+  token = t.trim();
+  try { localStorage.setItem("pf-token", token); } catch (e) {}
+}
+async function api(method, path, body, retried) {
+  const opts = { method, headers: {} };
+  if (token) opts.headers.Authorization = "Bearer " + token;
+  if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const res = await fetch(path, opts);
+  if (res.status === 401 && !retried) { askToken(); return api(method, path, body, true); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.status + " " + res.statusText);
+  return data;
+}
+const enc = (n) => encodeURIComponent(n);
+
+let toastTimer;
+function toast(msg, bad) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = "toast show" + (bad ? " bad" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = "toast"), bad ? 4500 : 2200);
+}
+async function act(fn, okMsg) {
+  try { const r = await fn(); if (okMsg) toast(okMsg); return r; }
+  catch (e) { toast(e.message, true); }
+}
+
+// ---------- status / now on TV ----------
+async function pollStatus() {
+  try {
+    const s = await api("GET", "/api/status");
+    state.status = s; state.statusAt = Date.now();
+    $("#dot").classList.add("live");
+    // (not during an upload batch: re-rendering the grid would fire a burst of thumbnail requests)
+    if (s.library_version !== state.version && !state.loading && !dragEl && !uploading) await loadPhotos(true);
+    renderNow();
+  } catch (e) {
+    $("#dot").classList.remove("live");
+    $("#nowMeta").textContent = "Can't reach the frame: " + e.message;
+  }
+}
+
+function fmtSecs(s) {
+  s = Math.max(0, Math.round(s));
+  return s >= 60 ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") : s + " s";
+}
+
+function renderNow() {
+  const s = state.status;
+  if (!s) return;
+  const screen = $("#screen");
+  const want = s.current_thumb ? withToken(s.current_thumb) : null;
+  const img = screen.querySelector("img");
+  if (want && (!img || img.dataset.src !== want)) {
+    const im = new Image();
+    im.alt = s.current; im.dataset.src = want; im.src = want;
+    screen.replaceChildren(im);
+  } else if (!want && img) {
+    screen.replaceChildren(Object.assign(document.createElement("span"), { textContent: "Nothing on screen" }));
+  }
+  $("#nowName").textContent = s.current || (s.photo_count ? "All photos are hidden" : "No photos yet");
+  $("#nowLabel").textContent = s.paused ? "Paused on TV" : "Now on TV";
+  $("#playBtn").innerHTML = s.paused ? ICON_PLAY : ICON_PAUSE;
+  $("#playBtn").title = s.paused ? "Resume slideshow" : "Pause slideshow";
+  document.querySelectorAll(".ctl:not(.big)").forEach((b) => (b.disabled = !s.playlist_count));
+  $("#shuffle").checked = s.shuffle;
+  const n = (x) => x.toLocaleString();
+  $("#count").textContent = s.photo_count
+    ? n(s.photo_count) + " photos" + (s.playlist_count !== s.photo_count ? " · " + n(s.playlist_count) + " in slideshow" : "")
+    : "";
+  renderIntervals();
+  tick();
+  document.querySelectorAll(".card").forEach((c) => {
+    const on = c.dataset.name === s.current;
+    c.classList.toggle("current", on);
+    const tag = c.querySelector(".tag.tv");
+    if (on && !tag) c.append(Object.assign(document.createElement("span"), { className: "tag tv", textContent: "On TV" }));
+    if (!on && tag) tag.remove();
+  });
+}
+
+function tick() {
+  const s = state.status;
+  if (!s) return;
+  const parts = [];
+  if (s.position) parts.push("Photo " + s.position + " of " + s.playlist_count);
+  else if (s.playlist_count) parts.push(s.playlist_count + " in slideshow");
+  let frac = 0;
+  if (s.paused) parts.push("paused");
+  else if (s.next_in != null) {
+    const left = s.next_in - (Date.now() - state.statusAt) / 1000;
+    parts.push("next in " + fmtSecs(left));
+    frac = 1 - Math.max(0, left) / s.interval;
+  }
+  $("#nowMeta").textContent = parts.join(" · ") || "Upload some photos to start";
+  $("#bar").style.width = Math.min(100, Math.max(0, frac * 100)) + "%";
+}
+
+function renderIntervals() {
+  const box = $("#intervals");
+  const cur = state.status ? state.status.interval : null;
+  if (!box.childElementCount) {
+    for (const [v, label] of INTERVALS) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.textContent = label; b.dataset.v = v;
+      b.onclick = () => setInterval_(v);
+      box.append(b);
+    }
+    const inp = document.createElement("input");
+    inp.className = "custom"; inp.type = "number"; inp.min = 2; inp.max = 86400; inp.placeholder = "custom s"; inp.id = "customInt";
+    inp.title = "Custom time in seconds";
+    inp.onchange = () => { const v = Number(inp.value); if (v >= 2) setInterval_(v); };
+    box.append(inp);
+  }
+  let matched = false;
+  box.querySelectorAll(".chip").forEach((b) => { const on = Number(b.dataset.v) === cur; b.classList.toggle("on", on); matched ||= on; });
+  const inp = $("#customInt");
+  if (document.activeElement !== inp) inp.value = matched || cur == null ? "" : cur;
+  inp.classList.toggle("on", !matched);
+}
+
+async function setInterval_(v) {
+  await act(() => api("PATCH", "/api/settings", { interval: v }), "Each photo now shows for " + fmtSecs(v));
+  pollStatus();
+}
+
+async function control(action) {
+  await act(() => api("POST", "/api/control/" + action));
+  setTimeout(pollStatus, 350);
+  setTimeout(pollStatus, 1500);
+}
+
+// ---------- library ----------
+// The library is loaded page by page (thousands of photos would be too much
+// for one response). `reload` refreshes the pages already on screen.
+function photosUrl(offset, limit) {
+  return "/api/photos?offset=" + offset + "&limit=" + limit + "&filter=" + state.filter + "&q=" + enc(state.query);
+}
+async function loadPhotos(reload) {
+  if (state.loading) return;
+  state.loading = true;
+  try {
+    const offset = reload ? 0 : state.photos.length;
+    const limit = reload ? Math.min(500, Math.max(PAGE, state.photos.length)) : PAGE;
+    const key = state.query + "\n" + state.filter;
+    const data = await api("GET", photosUrl(offset, limit));
+    if (key !== state.query + "\n" + state.filter) return;  // search changed meanwhile
+    state.version = data.version;
+    state.total = data.total;
+    if (reload) {
+      state.photos = data.photos;
+      const names = new Set(state.photos.map((p) => p.name));
+      for (const n of [...state.selected]) if (!names.has(n)) state.selected.delete(n);
+      renderGrid();
+    } else {
+      state.photos = state.photos.concat(data.photos);
+      $("#grid").append(...data.photos.map(makeCard));
+    }
+    updateMore();
+  } finally {
+    state.loading = false;
+  }
+  recheckMore();
+}
+function updateMore() {
+  $("#moreBtn").hidden = state.photos.length >= state.total;
+  $("#moreBtn").textContent = "Load more (" + (state.total - state.photos.length).toLocaleString() + " left)";
+}
+const moreObserver = new IntersectionObserver((entries) => {
+  if (entries[0].isIntersecting && state.photos.length < state.total && !state.loading) loadPhotos(false).catch((e) => toast(e.message, true));
+}, { rootMargin: "600px" });
+moreObserver.observe($("#more"));
+function recheckMore() {  // re-fires the observer if the bottom is still in view
+  moreObserver.unobserve($("#more"));
+  moreObserver.observe($("#more"));
+}
+$("#moreBtn").onclick = () => loadPhotos(false).catch((e) => toast(e.message, true));
+
+let searchTimer;
+$("#search").oninput = () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { state.query = $("#search").value.trim(); state.photos = []; loadPhotos(true).catch((e) => toast(e.message, true)); }, 300);
+};
+$("#filter").onchange = () => { state.filter = $("#filter").value; state.photos = []; loadPhotos(true).catch((e) => toast(e.message, true)); };
+
+function renderGrid() {
+  const grid = $("#grid");
+  if (!state.photos.length) {
+    const msg = state.query || state.filter !== "all" ? "No matching photos." : "No photos yet. Drop some above.";
+    grid.replaceChildren(Object.assign(document.createElement("div"), { className: "empty", textContent: msg }));
+    grid.style.display = "block";
+    return;
+  }
+  grid.style.display = "";
+  grid.replaceChildren(...state.photos.map(makeCard));
+}
+
+function makeCard(p) {
+    const cur = state.status && state.status.current;
+    const c = document.createElement("div");
+    c.className = "card" + (p.enabled ? "" : " off") + (p.name === cur ? " current" : "") + (state.selected.has(p.name) ? " sel" : "");
+    c.dataset.name = p.name;
+    c.dataset.pos = p.position;
+    c.draggable = !state.selecting;
+    c.title = p.name;
+    const img = document.createElement("img");
+    img.loading = "lazy"; img.decoding = "async"; img.alt = ""; img.src = withToken(p.thumb);
+    const cap = document.createElement("div");
+    cap.className = "cap"; cap.textContent = p.name;
+    c.append(img, cap, Object.assign(document.createElement("span"), { className: "check" }));
+    if (!p.enabled) c.append(Object.assign(document.createElement("span"), { className: "tag", textContent: "Hidden" }));
+    if (p.name === cur) c.append(Object.assign(document.createElement("span"), { className: "tag tv", textContent: "On TV" }));
+    return c;
+}
+
+$("#grid").addEventListener("click", (e) => {
+  const card = e.target.closest(".card");
+  if (!card) return;
+  const name = card.dataset.name;
+  if (state.selecting) {
+    state.selected.has(name) ? state.selected.delete(name) : state.selected.add(name);
+    card.classList.toggle("sel", state.selected.has(name));
+    updateSelTools();
+  } else openPhoto(name);
+});
+
+// drag to reorder
+let dragEl = null;
+$("#grid").addEventListener("dragstart", (e) => {
+  dragEl = e.target.closest(".card");
+  if (!dragEl) return;
+  dragEl.classList.add("dragging");
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", dragEl.dataset.name);
+});
+$("#grid").addEventListener("dragover", (e) => {
+  if (!dragEl) return;
+  e.preventDefault();
+  const over = e.target.closest(".card");
+  if (!over || over === dragEl) return;
+  const r = over.getBoundingClientRect();
+  const after = e.clientX > r.left + r.width / 2;
+  over.parentNode.insertBefore(dragEl, after ? over.nextSibling : over);
+});
+$("#grid").addEventListener("dragend", async () => {
+  if (!dragEl) return;
+  const el = dragEl;
+  el.classList.remove("dragging");
+  // Move just this photo, next to the neighbour it was dropped beside (positions
+  // are global, so this also works when only part of the library is loaded).
+  const from = Number(el.dataset.pos);
+  const next = el.nextElementSibling, prev = el.previousElementSibling;
+  let to = null;
+  if (next && next.dataset.pos) { const q = Number(next.dataset.pos); to = from < q ? q - 1 : q; }
+  else if (prev && prev.dataset.pos) { const q = Number(prev.dataset.pos); to = from < q ? q : q + 1; }
+  if (to !== null && to !== from) await act(() => api("PATCH", "/api/photos/" + enc(el.dataset.name), { position: to }), "Order saved");
+  dragEl = null;
+  loadPhotos(true).catch(() => {});
+});
+
+// selection mode
+function setSelecting(on) {
+  state.selecting = on;
+  if (!on) state.selected.clear();
+  $("#grid").classList.toggle("selecting", on);
+  $("#selTools").hidden = !on;
+  $("#normalTools").hidden = on;
+  $("#hint").textContent = on ? "Tap photos to select them." : "Tap a photo for options. Drag photos to change the slideshow order.";
+  renderGrid();
+  updateSelTools();
+}
+function updateSelTools() {
+  const n = state.selected.size;
+  ["#selEnable", "#selDisable", "#selDelete"].forEach((s) => ($(s).disabled = !n));
+  $("#selDelete").textContent = n ? "Delete " + n : "Delete";
+  $("#selAll").textContent = n === state.photos.length && n ? "None" : "All shown";
+}
+async function bulk(action) {
+  const names = [...state.selected];
+  if (!names.length) return;
+  if (action === "delete" && !confirm("Delete " + names.length + " photo(s) from the frame? This can't be undone.")) return;
+  const r = await act(() => api("POST", "/api/photos/bulk", { action, names }));
+  if (r) toast({ delete: "Deleted ", enable: "Included ", disable: "Hidden " }[action] + names.length + " photo(s)");
+  if (action === "delete") state.selected.clear();
+  await loadPhotos(true);
+  updateSelTools();
+  pollStatus();
+}
+$("#selectBtn").onclick = () => setSelecting(true);
+$("#selDone").onclick = () => setSelecting(false);
+$("#selAll").onclick = () => {
+  if (state.selected.size === state.photos.length) state.selected.clear();
+  else state.photos.forEach((p) => state.selected.add(p.name));
+  renderGrid(); updateSelTools();
+};
+$("#selEnable").onclick = () => bulk("enable");
+$("#selDisable").onclick = () => bulk("disable");
+$("#selDelete").onclick = () => bulk("delete");
+
+// ---------- photo dialog ----------
+function libCount() { return state.status ? state.status.photo_count : state.total; }
+function fmtBytes(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.round(b / 1024) + " KB"; }
+function fmtAgo(ts) {
+  if (!ts) return "never";
+  const s = Date.now() / 1000 - ts;
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  if (s < 86400 * 30) return Math.round(s / 86400) + " days ago";
+  return new Date(ts * 1000).toLocaleDateString();
+}
+function fmtDuration(sec) {
+  sec = Math.round(sec || 0);
+  if (sec < 60) return sec + " s";
+  if (sec < 3600) return Math.round(sec / 60) + " min";
+  if (sec < 86400) return (sec / 3600).toFixed(1).replace(/\.0$/, "") + " h";
+  return (sec / 86400).toFixed(1).replace(/\.0$/, "") + " days";
+}
+// p = a photo object (from any list), or a name to look up in the loaded library page
+function openPhoto(p) {
+  if (typeof p === "string") p = state.photos.find((x) => x.name === p);
+  if (!p) return;
+  state.dlgPhoto = p;
+  state.dlgName = p.name;
+  $("#pImg").src = withToken(p.thumb);
+  $("#pName").value = p.name;
+  $("#pRename").hidden = true;
+  $("#pMeta").textContent = "#" + p.position + " of " + libCount() + " · " + fmtBytes(p.size) + " · added " + new Date(p.added * 1000).toLocaleDateString()
+    + " · shown " + (p.shown || 0) + "×" + (p.last_shown ? ", last " + fmtAgo(p.last_shown) : "");
+  $("#pToggle").textContent = p.enabled ? "Hide from slideshow" : "Include in slideshow";
+  $("#pOpen").href = withToken(p.url);
+  $("#pEarlier").disabled = p.position <= 1;
+  $("#pLater").disabled = p.position >= libCount();
+  if (!$("#photoDlg").open) $("#photoDlg").showModal();
+}
+async function refreshDialog() {
+  loadPhotos(true).catch(() => {});
+  if (state.view === "stats") loadStats().catch(() => {});
+  if (!state.dlgName) { $("#photoDlg").close(); return; }
+  try { openPhoto(await api("GET", "/api/photos/" + enc(state.dlgName))); }
+  catch (e) { $("#photoDlg").close(); }
+}
+$("#pName").oninput = () => ($("#pRename").hidden = $("#pName").value.trim() === state.dlgName);
+$("#pName").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("#pRename").click(); } };
+$("#pRename").onclick = async () => {
+  const r = await act(() => api("PATCH", "/api/photos/" + enc(state.dlgName), { name: $("#pName").value.trim() }), "Renamed");
+  if (r) state.dlgName = r.name;
+  refreshDialog();
+};
+$("#pShow").onclick = async () => {
+  await act(() => api("POST", "/api/photos/" + enc(state.dlgName) + "/show"), "Showing on TV");
+  $("#photoDlg").close();
+  setTimeout(pollStatus, 400); setTimeout(pollStatus, 1500);
+};
+$("#pToggle").onclick = async () => {
+  const p = state.dlgPhoto;
+  await act(() => api("PATCH", "/api/photos/" + enc(p.name), { enabled: !p.enabled }), p.enabled ? "Hidden from slideshow" : "Included in slideshow");
+  refreshDialog();
+};
+async function move(delta) {
+  const p = state.dlgPhoto;
+  await act(() => api("PATCH", "/api/photos/" + enc(p.name), { position: p.position + delta }));
+  refreshDialog();
+}
+$("#pEarlier").onclick = () => move(-1);
+$("#pLater").onclick = () => move(1);
+$("#pDelete").onclick = async () => {
+  if (!confirm("Delete " + state.dlgName + " from the frame? This can't be undone.")) return;
+  await act(() => api("DELETE", "/api/photos/" + enc(state.dlgName)), "Deleted");
+  state.dlgName = null;
+  refreshDialog();
+  pollStatus();
+};
+
+// ---------- display settings ----------
+async function loadSettings() {
+  state.settings = await api("GET", "/api/settings");
+  renderSettings();
+}
+function renderSettings() {
+  const s = state.settings;
+  if (!s) return;
+  document.querySelectorAll("#sTransition button").forEach((b) => b.classList.toggle("on", b.dataset.v === s.transition));
+  document.querySelectorAll("#sFit button").forEach((b) => b.classList.toggle("on", b.dataset.v === s.fit));
+  $("#sFade").value = s.fade_ms;
+  $("#sFade").disabled = s.transition !== "fade";
+  $("#sFadeVal").textContent = (s.fade_ms / 1000).toFixed(1) + " s";
+  const st = state.status;
+  $("#sInfo").textContent = st ? "Screen " + st.screen.join(" × ") + " via " + st.display : "";
+}
+async function saveSetting(patch) {
+  const r = await act(() => api("PATCH", "/api/settings", patch));
+  if (r) { state.settings = r; renderSettings(); }
+}
+$("#settingsBtn").onclick = async () => { await act(loadSettings); $("#setDlg").showModal(); };
+$("#sTransition").onclick = (e) => { const v = e.target.dataset.v; if (v) saveSetting({ transition: v }); };
+$("#sFit").onclick = (e) => { const v = e.target.dataset.v; if (v) saveSetting({ fit: v }); };
+$("#sFade").oninput = () => ($("#sFadeVal").textContent = ($("#sFade").value / 1000).toFixed(1) + " s");
+$("#sFade").onchange = () => saveSetting({ fade_ms: Number($("#sFade").value) });
+
+// ---------- controls ----------
+document.querySelectorAll("[data-ctl]").forEach((b) => (b.onclick = () => control(b.dataset.ctl)));
+$("#shuffle").onchange = async (e) => {
+  await act(() => api("PATCH", "/api/settings", { shuffle: e.target.checked }), e.target.checked ? "Shuffle on" : "Shuffle off");
+  pollStatus();
+};
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea, select, dialog[open]")) return;
+  if (e.key === "ArrowRight") control("next");
+  else if (e.key === "ArrowLeft") control("prev");
+  else if (e.key === " ") { e.preventDefault(); control("toggle"); }
+});
+
+// ---------- upload ----------
+const queue = [];
+let uploading = false;
+function addFiles(files) {
+  for (const f of files) {
+    const row = document.createElement("div");
+    row.className = "up";
+    row.innerHTML = '<span class="n"></span><span class="s">waiting</span><div class="bar"><div></div></div>';
+    row.querySelector(".n").textContent = f.name;
+    $("#uploads").append(row);
+    queue.push({ file: f, row });
+  }
+  if (!uploading) runQueue();
+}
+const UPLOAD_EXT = [".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const setRow = (row, text, cls) => {
+  row.querySelector(".s").textContent = text;
+  if (cls) row.classList.add(cls);
+};
+
+// One attempt. Resolves {status, data}; status 0 = network error / timeout.
+function uploadOne(file, row) {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/photos?name=" + enc(file.name));
+    xhr.timeout = 120000;
+    if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        const pct = Math.round((e.loaded / e.total) * 100);
+        row.querySelector(".bar > div").style.width = pct + "%";
+        setRow(row, pct < 100 ? pct + "%" : "checking…");
+      }
+    };
+    xhr.onload = () => {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch (e) {}
+      resolve({ status: xhr.status, data });
+    };
+    xhr.onerror = xhr.ontimeout = () => resolve({ status: 0, data: {} });
+    xhr.send(file);
+  });
+}
+
+// After a network error the photo may still have arrived (only the reply got
+// lost). Check before retrying, so a retry never creates "photo-1.jpg".
+async function alreadyUploaded(file) {
+  const stored = file.name.replace(/\.[^.]+$/, (m) => m.toLowerCase());
+  try { return (await api("GET", "/api/photos/" + enc(stored))).size === file.size; }
+  catch (e) { return false; }
+}
+
+async function uploadWithRetry(file, row) {
+  const ext = (file.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+  if (!UPLOAD_EXT.includes(ext)) return { status: 415, data: { error: "unsupported type (use " + UPLOAD_EXT.join(" ") + ")" } };
+  const maxMb = state.status && state.status.max_upload_mb;
+  if (maxMb && file.size > maxMb * 1048576) return { status: 413, data: { error: "too large (limit " + maxMb + " MB)" } };
+  let r;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    r = await uploadOne(file, row);
+    if (r.status === 201) return r;
+    if (r.status >= 400 && r.status < 500) return r;       // a real answer (bad file etc.): don't retry
+    if (await alreadyUploaded(file)) return { status: 201, data: {} };
+    if (attempt < 4) {
+      setRow(row, "connection problem, retrying (" + attempt + "/3)…");
+      await sleep(1500 * attempt);
+    }
+  }
+  return r;
+}
+
+let failedUploads = [];
+async function runQueue() {
+  uploading = true;
+  let ok = 0, failed = 0;
+  while (queue.length) {
+    const { file, row } = queue.shift();
+    setRow(row, "uploading");
+    const r = await uploadWithRetry(file, row);
+    if (r.status === 201) {
+      ok++;
+      row.querySelector(".bar > div").style.width = "100%";
+      setRow(row, "added", "done");
+      setTimeout(() => row.remove(), 2500);
+    } else {
+      failed++;
+      setRow(row, r.data.error || (r.status ? "failed (" + r.status + ")" : "network error"), "err");
+      if (r.status === 0 || r.status >= 500) failedUploads.push({ file, row });
+      else setTimeout(() => row.remove(), 20000);  // refused files: nothing to retry
+    }
+  }
+  uploading = false;
+  if (failed) toast(ok + " uploaded, " + failed + " failed", true);
+  else if (ok > 1) toast(ok + " photos uploaded");
+  renderRetry();
+  await loadPhotos(true).catch(() => {});
+  pollStatus();
+}
+
+function renderRetry() {
+  let bar = $("#retryBar");
+  if (!failedUploads.length) { if (bar) bar.remove(); return; }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "retryBar"; bar.className = "row"; bar.style.justifyContent = "center";
+    $("#uploads").before(bar);
+  }
+  bar.replaceChildren();
+  const retry = Object.assign(document.createElement("button"), { type: "button", className: "btn primary", textContent: "Retry " + failedUploads.length + " failed" });
+  retry.onclick = () => {
+    const items = failedUploads; failedUploads = []; renderRetry();
+    for (const it of items) { it.row.classList.remove("err"); setRow(it.row, "waiting"); queue.push(it); }
+    if (!uploading) runQueue();
+  };
+  const clear = Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: "Clear" });
+  clear.onclick = () => { failedUploads.forEach((it) => it.row.remove()); failedUploads = []; renderRetry(); };
+  bar.append(retry, clear);
+}
+$("#file").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+const drop = $("#drop");
+let dragDepth = 0;
+const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+window.addEventListener("dragenter", (e) => { if (hasFiles(e)) { dragDepth++; drop.classList.add("over"); } });
+window.addEventListener("dragleave", (e) => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; drop.classList.remove("over"); } });
+window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener("drop", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0; drop.classList.remove("over");
+  addFiles(e.dataTransfer.files);
+});
+
+// ---------- views: Frame / Statistics / Health ----------
+state.view = "frame";
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids.filter((k) => k != null)); return e; };
+function badge(level, text) { return el("span", { className: "badge " + level, textContent: text }); }
+function tile(key, value, sub, badgeEl) {
+  return el("div", { className: "tile" },
+    el("div", { className: "k" }, el("span", { textContent: key }), badgeEl || null),
+    el("div", { className: "v", textContent: value }),
+    sub ? el("div", { className: "s", textContent: sub }) : null);
+}
+function fmtMB(mb) { return mb == null ? "—" : mb >= 1024 ? (mb / 1024).toFixed(1) + " GB" : Math.round(mb) + " MB"; }
+const nf = (n) => (n == null ? "—" : Number(n).toLocaleString());
+
+function showView() {
+  const v = location.hash === "#stats" ? "stats" : location.hash === "#health" ? "health" : "frame";
+  state.view = v;
+  $("#viewFrame").hidden = v !== "frame";
+  $("#viewStats").hidden = v !== "stats";
+  $("#viewHealth").hidden = v !== "health";
+  document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.view === v));
+  if (v === "stats") loadStats().catch((e) => toast(e.message, true));
+  if (v === "health") loadHealth().catch((e) => toast(e.message, true));
+}
+window.addEventListener("hashchange", showView);
+
+// ---------- statistics ----------
+const st = { sort: "most", q: "", rows: [], total: 0, loading: false };
+
+async function loadStats() {
+  const [sum] = await Promise.all([api("GET", "/api/stats"), loadStatRows(true)]);
+  renderStatSummary(sum);
+}
+
+function renderStatSummary(s) {
+  const pct = s.photo_count ? Math.round((100 * s.photos_shown) / s.photo_count) : 0;
+  $("#statTiles").replaceChildren(
+    tile("Shows", nf(s.total_shows), "since " + new Date(s.since * 1000).toLocaleDateString()),
+    tile("Shown at least once", nf(s.photos_shown) + " / " + nf(s.photo_count), pct + "% of the library"),
+    tile("Never shown", nf(s.never_shown), s.never_shown ? nf(s.enabled_never_shown) + " of them are in the slideshow" : "every photo has been on the TV"),
+    tile("Time on screen", fmtDuration(s.total_seconds), "all photos together"),
+    tile("Average per photo", s.average_shows + "×", "most shown: " + s.max_shows + "×"),
+  );
+  $("#statSince").textContent = new Date(s.since * 1000).toLocaleString();
+  renderDaily(s.daily);
+  $("#recentStrip").replaceChildren(...(s.recent.length ? s.recent.map((r) => {
+    const b = el("button", { type: "button", title: r.name },
+      el("img", { loading: "lazy", alt: r.name, src: r.thumb ? withToken(r.thumb) : "" }),
+      el("span", { textContent: fmtAgo(r.at) }));
+    b.onclick = async () => { try { openPhoto(await api("GET", "/api/photos/" + enc(r.name))); } catch (e) { toast(e.message, true); } };
+    return b;
+  }) : [el("span", { className: "muted", textContent: "Nothing shown yet." })]));
+}
+
+function niceMax(v) {
+  if (v <= 4) return 4;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  return [1, 2, 2.5, 5, 10].map((m) => m * p).find((m) => m >= v);
+}
+// Shows per day: one series, one color, bars anchored to the baseline; hover/focus tooltip; table view below.
+function renderDaily(days) {
+  const box = $("#dailyChart");
+  const top = niceMax(Math.max(1, ...days.map((d) => d.shows)));
+  const n = days.length;
+  const plot = el("div", { className: "plot" });
+  for (const v of [0, top / 2, top]) {
+    plot.append(el("div", { className: "gl", style: "bottom:" + (100 * v) / top + "%" }, el("span", { textContent: nf(v) })));
+  }
+  const cols = el("div", { className: "cols", style: "grid-template-columns:repeat(" + n + ",1fr)" });
+  const tip = el("div", { className: "tip" });
+  const today = days[n - 1] && days[n - 1].date;
+  days.forEach((d) => {
+    const date = new Date(d.date + "T12:00:00");
+    const label = date.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    const text = label + ": " + nf(d.shows) + (d.shows === 1 ? " show" : " shows");
+    const col = el("div", { className: "col", tabIndex: 0, role: "img", ariaLabel: text },
+      d.shows ? el("div", { className: "b", style: "height:" + (100 * d.shows) / top + "%" }) : null);
+    const show = () => {
+      tip.textContent = d.date === today ? "Today: " + nf(d.shows) + (d.shows === 1 ? " show" : " shows") : text;
+      const r = col.getBoundingClientRect(), br = box.getBoundingClientRect();
+      const barTop = r.bottom - (r.height * d.shows) / top;
+      tip.style.left = r.left - br.left + r.width / 2 + "px";
+      tip.style.top = barTop - br.top + "px";
+      tip.classList.add("show");
+    };
+    col.onmouseenter = col.onfocus = show;
+    col.onmouseleave = col.onblur = () => tip.classList.remove("show");
+    cols.append(col);
+  });
+  plot.append(cols);
+  const xl = el("div", { className: "xl", style: "grid-template-columns:repeat(" + n + ",1fr)" });
+  days.forEach((d) => xl.append(el("span", { className: d.date === today ? "today" : "", textContent: String(Number(d.date.slice(8))) })));
+  box.replaceChildren(plot, xl, tip);
+  $("#dailyTable").replaceChildren(
+    el("tr", {}, el("th", { textContent: "Date" }), el("th", { textContent: "Shows" })),
+    ...days.slice().reverse().map((d) => el("tr", {}, el("td", { textContent: new Date(d.date + "T12:00:00").toLocaleDateString() }), el("td", { textContent: nf(d.shows) }))));
+}
+
+async function loadStatRows(reset) {
+  if (st.loading) return;
+  st.loading = true;
+  try {
+    const off = reset ? 0 : st.rows.length;
+    const d = await api("GET", "/api/stats/photos?sort=" + st.sort + "&q=" + enc(st.q) + "&offset=" + off + "&limit=50");
+    st.total = d.total;
+    st.rows = reset ? d.photos : st.rows.concat(d.photos);
+    renderStatRows();
+  } finally {
+    st.loading = false;
+  }
+}
+function renderStatRows() {
+  document.querySelectorAll("#statSort button").forEach((b) => b.classList.toggle("on", b.dataset.v === st.sort));
+  $("#srowCount").textContent = nf(st.total) + (st.sort === "never" ? " never shown" : " photos");
+  const head = el("div", { className: "srow head" }, el("span"), el("span", { textContent: "Photo" }),
+    el("span", { className: "num", textContent: "Shows" }), el("span", { className: "wide", textContent: "Last shown" }),
+    el("span", { className: "num wide", textContent: "On screen" }));
+  const rows = st.rows.map((p) => {
+    const r = el("div", { className: "srow", title: p.name },
+      el("img", { loading: "lazy", alt: "", src: withToken(p.thumb) }),
+      el("span", { className: "n", textContent: p.name + (p.enabled ? "" : "  (hidden)") }),
+      el("span", { className: "num", textContent: nf(p.shown) + "×" }),
+      el("span", { className: "wide muted", textContent: fmtAgo(p.last_shown) }),
+      el("span", { className: "num wide muted", textContent: p.seconds_shown ? fmtDuration(p.seconds_shown) : "—" }));
+    r.onclick = () => openPhoto(p);
+    return r;
+  });
+  $("#srows").replaceChildren(head, ...(rows.length ? rows : [el("p", { className: "muted", textContent: st.sort === "never" ? "Every photo has been shown at least once." : "No photos." })]));
+  $("#statMore").hidden = st.rows.length >= st.total;
+  $("#statMore").textContent = "Load more (" + nf(st.total - st.rows.length) + " left)";
+}
+$("#statSort").onclick = (e) => { const v = e.target.dataset.v; if (v) { st.sort = v; loadStatRows(true).catch((er) => toast(er.message, true)); } };
+let statSearchTimer;
+$("#statSearch").oninput = () => {
+  clearTimeout(statSearchTimer);
+  statSearchTimer = setTimeout(() => { st.q = $("#statSearch").value.trim(); loadStatRows(true).catch((e) => toast(e.message, true)); }, 300);
+};
+$("#statMore").onclick = () => loadStatRows(false).catch((e) => toast(e.message, true));
+$("#statReset").onclick = async () => {
+  if (!confirm("Reset all statistics? Show counts and history start from zero. Photos are not affected.")) return;
+  await act(() => api("POST", "/api/stats/reset"), "Statistics reset");
+  loadStats().catch(() => {});
+};
+
+// ---------- health ----------
+async function loadHealth() { renderHealth(await api("GET", "/api/health")); }
+
+const WD_TEXT = { ok: "Watching", failing: "Network down", recovering: "Recovering", waiting: "Waiting", unknown: "Can't tell", starting: "Starting" };
+function renderHealth(h) {
+  const sys = h.system || {}, wifi = h.wifi || {}, sto = h.storage || {}, app = h.app || {}, wd = h.watchdog;
+  const tiles = [];
+
+  const t = sys.cpu_temp_c;
+  tiles.push(tile("Temperature", t == null ? "—" : t + " °C", "CPU",
+    t == null ? badge("unk", "Unknown") : t < 70 ? badge("ok", "OK") : t < 80 ? badge("warn", "Warm") : badge("bad", "Hot")));
+
+  const p = sys.power;
+  let pv = "—", pb = badge("unk", "Unknown"), ps = "power supply";
+  if (p) {
+    ps = "throttled=" + p.raw;
+    if (p.under_voltage_now) { pv = "Too low"; pb = badge("bad", "Problem"); }
+    else if (p.throttled_now || p.freq_capped_now) { pv = "Throttled"; pb = badge("warn", "Check"); }
+    else if (p.under_voltage_since_boot || p.throttled_since_boot || p.freq_capped_since_boot) { pv = "Dipped earlier"; pb = badge("warn", "Check"); ps = "low voltage since boot · " + ps; }
+    else { pv = "Stable"; pb = badge("ok", "OK"); }
+  }
+  tiles.push(tile("Power", pv, ps, pb));
+
+  const dbm = wifi.signal_dbm;
+  tiles.push(tile("Wi-Fi", dbm != null ? dbm + " dBm" : wifi.connected ? "Connected" : "—",
+    [wifi.ssid, dbm != null ? wifi.quality_pct + "% quality" : null, wifi.ip].filter(Boolean).join(" · "),
+    dbm == null ? badge("unk", "Unknown") : dbm >= -67 ? badge("ok", "Good") : dbm >= -75 ? badge("warn", "Fair") : badge("bad", "Weak")));
+
+  if (!wd) tiles.push(tile("Watchdog", "Off", "not running", badge("unk", "Off")));
+  else {
+    const stale = wd.age_s > 3 * ((wd.settings && wd.settings.INTERVAL) || 30);
+    const lvl = stale ? "warn" : wd.state === "ok" ? "ok" : wd.state === "unknown" || wd.state === "starting" ? "unk" : wd.state === "recovering" ? "warn" : "bad";
+    tiles.push(tile("Watchdog", stale ? "Not updating" : WD_TEXT[wd.state] || wd.state,
+      wd.reconnects_since_boot + (wd.reconnects_since_boot === 1 ? " reconnect, " : " reconnects, ") +
+      wd.resets_since_boot + (wd.resets_since_boot === 1 ? " chip reset" : " chip resets") + " since boot",
+      badge(lvl, lvl === "ok" ? "OK" : lvl === "unk" ? "Unknown" : lvl === "warn" ? "Check" : "Problem")));
+  }
+
+  const d = sto.photos;
+  if (d) {
+    const freePct = d.total_mb ? (100 * d.free_mb) / d.total_mb : null;
+    tiles.push(tile("SD card", fmtMB(d.free_mb) + " free", d.used_pct + "% used · photos " + fmtMB(sto.library_mb),
+      freePct == null ? badge("unk", "Unknown") : freePct < 5 ? badge("bad", "Full") : freePct < 15 ? badge("warn", "Low space") : badge("ok", "OK")));
+  } else tiles.push(tile("SD card", "—", "", badge("unk", "Unknown")));
+
+  const av = sys.memory_available_mb;
+  tiles.push(tile("Memory", av == null ? "—" : av + " MB free", sys.memory_total_mb ? "of " + sys.memory_total_mb + " MB · app uses " + (app.memory_mb ?? "—") + " MB" : "",
+    av == null ? badge("unk", "Unknown") : av < 40 ? badge("bad", "Low") : av < 80 ? badge("warn", "Check") : badge("ok", "OK")));
+
+  const ld = sys.load;
+  tiles.push(tile("CPU load", ld ? ld[0].toFixed(2) : "—", ld ? "1 / 5 / 15 min: " + ld.join(" / ") : "",
+    !ld ? badge("unk", "Unknown") : ld[1] < 1.5 ? badge("ok", "OK") : ld[1] < 3 ? badge("warn", "Busy") : badge("bad", "Overloaded")));
+
+  tiles.push(tile("Uptime", sys.uptime_s == null ? "—" : fmtDuration(sys.uptime_s), "slideshow running " + fmtDuration(app.uptime_s)));
+
+  const wr = sto.sd_writes;
+  if (wr) {
+    const perDay = wr.per_day_since_app_start_mb != null ? wr.per_day_since_app_start_mb : wr.per_day_since_boot_mb;
+    tiles.push(tile("SD card writes", perDay == null ? "—" : fmtMB(perDay) + " / day",
+      (wr.per_day_since_app_start_mb != null ? "average since the slideshow started" : "average since boot") +
+      " · " + fmtMB(wr.since_boot_mb) + " since boot"));
+  } else tiles.push(tile("SD card writes", "—", "not available"));
+
+  const prep = app.preparation;
+  if (prep) {
+    const shown = prep.fast.count + prep.full.count + prep.disk.count;
+    const pct = shown ? Math.round((100 * prep.fast.count) / shown) : null;
+    const avg = (k) => (prep[k].avg_ms != null ? prep[k].avg_ms + " ms" : "—");
+    tiles.push(tile("Photo preparation", pct == null ? "—" : pct + "% fast path",
+      shown ? "fast " + avg("fast") + " avg" + (prep.full.count ? " · full " + avg("full") + " avg" : "") : "no photos prepared yet"));
+  }
+  $("#healthTiles").replaceChildren(...tiles);
+
+  // watchdog details
+  if (!wd) {
+    $("#wdSub").textContent = "";
+    $("#wdPanel").replaceChildren(el("p", { className: "muted", style: "margin:0", textContent:
+      "The Wi-Fi watchdog isn't running. It's installed together with the frame (install.sh); it's off when installed with --no-watchdog." }));
+  } else {
+    const s = wd.settings || {};
+    $("#wdSub").textContent = "checks every " + s.INTERVAL + " s · updated " + fmtAgo(wd.updated);
+    const kv = el("dl", { className: "kv" });
+    const add = (k, v) => kv.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
+    add("Network", (wd.network_manager || "unknown") + (wd.gateway ? " · router " + wd.gateway : ""));
+    add("Last OK", wd.last_ok ? fmtAgo(wd.last_ok) : "not yet");
+    add("Failed checks in a row", String(wd.failed_checks));
+    add("Last action", wd.last_action ? wd.last_action + ", " + fmtAgo(wd.last_action_at) : "none since boot");
+    add("Last watchdog reboot", wd.last_watchdog_reboot ? fmtAgo(wd.last_watchdog_reboot) : "never");
+    add("Rules", "reconnect after " + s.RECONNECT_AFTER + ", reset chip after " + s.RESET_AFTER + ", reboot after " + s.REBOOT_AFTER +
+      " failed checks" + (s.REBOOT ? "" : " (reboot disabled)"));
+    const events = el("ul", { className: "events" }, ...(wd.events || []).map((e) =>
+      el("li", {}, el("time", { textContent: new Date(e.at * 1000).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }),
+        el("span", { textContent: e.msg }))));
+    $("#wdPanel").replaceChildren(kv, el("div", { className: "section-title", style: "margin:18px 0 8px;font-size:14px", textContent: "Recent events" }),
+      (wd.events || []).length ? events : el("p", { className: "muted", style: "margin:0", textContent: "No events." }));
+  }
+
+  const det = $("#healthDetails");
+  const rows = [
+    ["Model", sys.model], ["System", sys.os], ["Kernel", sys.kernel], ["Hostname", sys.hostname], ["IP address", wifi.ip],
+    ["App version", app.version], ["Python", app.python], ["Display", app.display + " · " + (app.screen || []).join(" × ")],
+    ["Photos", nf(sto.photo_count) + " photos · " + fmtMB(sto.library_mb)],
+    ["Thumbnails", sto.thumbnails ? nf(sto.thumbnails.files) + " files · " + fmtMB(sto.thumbnails.mb) : null],
+    ["TV-size copies", sto.display_cache ? nf(sto.display_cache.files) + " files · " + fmtMB(sto.display_cache.mb) +
+      (app.preparation ? (app.preparation.disk_cache_enabled ? " · saving on" : " · saving off (library larger than " + nf(app.preparation.disk_cache_max) + ")") : "") : null],
+  ];
+  const pr = app.preparation;
+  if (pr) {
+    const line = (k, label) => nf(pr[k].count) + " " + label + (pr[k].avg_ms != null ? " (avg " + pr[k].avg_ms + " ms, last " + pr[k].last_ms + " ms)" : "");
+    rows.push(["Photo preparation", line("fast", "fast path") + " · " + line("full", "full") + " · " + line("disk", "from saved copy")]);
+    rows.push(["Instant from memory", nf(pr.memory_hits) + " times (keeps the last " + pr.memory_slots + " photos for ⏮)"]);
+  }
+  if (sto.sd_writes) rows.push(["SD card writes", fmtMB(sto.sd_writes.since_boot_mb) + " since boot on " + sto.sd_writes.device +
+    (sto.sd_writes.since_app_start_mb != null ? " · " + fmtMB(sto.sd_writes.since_app_start_mb) + " since the slideshow started" : "")]);
+  if (sto.data) rows.push(["Data disk", fmtMB(sto.data.free_mb) + " free of " + fmtMB(sto.data.total_mb)]);
+  det.replaceChildren(...rows.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v == null || v === "" ? "—" : v })]));
+}
+setInterval(() => { if (state.view === "health" && !document.hidden) loadHealth().catch(() => {}); }, 5000);
+// summary + chart only: refreshing the list would lose your scroll position
+setInterval(() => { if (state.view === "stats" && !document.hidden) api("GET", "/api/stats").then(renderStatSummary).catch(() => {}); }, 30000);
+
+// ---------- start ----------
+showView();
+renderIntervals();
+pollStatus();
+setInterval(() => { if (!document.hidden) pollStatus(); }, 3000);
+setInterval(tick, 250);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pollStatus(); });
+</script>
+</body>
+</html>

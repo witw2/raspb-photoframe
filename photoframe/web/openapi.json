@@ -1,0 +1,1535 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Photo Frame API",
+    "version": "1.2.0",
+    "description": "REST API of the Raspberry Pi photo frame. Full guide with scripting advice: API.md in the project.\n\n**\"Try it out\" acts on the real frame**: uploads appear on the TV and deletes are permanent.\n\nPhoto names are file names (case-sensitive). Uploading a name that already exists stores a copy as `name-1.jpg` unless `overwrite=1` is set. Only devices on the local network can call the API."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "This frame"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Slideshow",
+      "description": "What is on the TV, remote control, settings"
+    },
+    {
+      "name": "Photos",
+      "description": "Upload, list and change photos"
+    },
+    {
+      "name": "Library",
+      "description": "Order, bulk changes, folder rescan"
+    },
+    {
+      "name": "Statistics & health",
+      "description": "Show counts per photo, system health, Wi-Fi watchdog"
+    }
+  ],
+  "security": [
+    {},
+    {
+      "token": []
+    }
+  ],
+  "paths": {
+    "/api/status": {
+      "get": {
+        "tags": [
+          "Slideshow"
+        ],
+        "summary": "Current photo, timer and library summary",
+        "operationId": "getStatus",
+        "responses": {
+          "200": {
+            "description": "Status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/control/{action}": {
+      "post": {
+        "tags": [
+          "Slideshow"
+        ],
+        "summary": "Remote control: next, previous, pause, resume, toggle",
+        "description": "Returns immediately; the TV changes a moment later. `prev` goes back through the photos that were actually shown.",
+        "operationId": "control",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "next",
+                "prev",
+                "pause",
+                "resume",
+                "toggle"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "action": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "action": "next"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/settings": {
+      "get": {
+        "tags": [
+          "Slideshow"
+        ],
+        "summary": "Slideshow settings",
+        "operationId": "getSettings",
+        "responses": {
+          "200": {
+            "description": "Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Slideshow"
+        ],
+        "summary": "Change settings (send only what changes)",
+        "description": "Types are strict: `true`, not `\"true\"`. Saved permanently. Unknown keys are rejected.",
+        "operationId": "updateSettings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsUpdate"
+              },
+              "example": {
+                "interval": 30,
+                "shuffle": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "All settings after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/photos": {
+      "get": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "List photos (paged, in slideshow order)",
+        "description": "To get everything, repeat with `offset += limit` until `offset >= total`.",
+        "operationId": "listPhotos",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Only names containing this text (case-insensitive)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "enabled",
+                "hidden"
+              ],
+              "default": "all"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of photos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Upload a photo",
+        "description": "Recommended: send the raw file as the body with `?name=`. Alternatively a multipart form with one or more files (`name` is then taken from each file; if one file fails, the ones before it are already saved).\n\nRead `uploaded[0].name` from the response: it is the name actually stored (extension lowercased, unsafe characters removed, `-1` added if the name exists and `overwrite` is not set).\n\nAccepted: JPEG, PNG, WebP, GIF, BMP. Not HEIC.",
+        "operationId": "uploadPhoto",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "description": "File name to store it under (required for raw uploads)",
+            "schema": {
+              "type": "string"
+            },
+            "example": "beach.jpg"
+          },
+          {
+            "name": "overwrite",
+            "in": "query",
+            "description": "`1` = replace an existing photo with this name (keeps its position and enabled state)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ],
+              "default": "0"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The photo (the form field name does not matter)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uploaded": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Photo"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "411": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/photos/{name}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PhotoName"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "One photo (404 = not on the frame)",
+        "description": "The way to check whether a photo is already uploaded. `HEAD` works too.",
+        "operationId": "getPhoto",
+        "responses": {
+          "200": {
+            "description": "The photo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Hide/show, move or rename",
+        "operationId": "updatePhoto",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoUpdate"
+              },
+              "example": {
+                "enabled": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated photo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Delete the photo file (permanent)",
+        "description": "There is no trash. To only remove it from the slideshow, PATCH `{\"enabled\": false}` instead.",
+        "operationId": "deletePhoto",
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "deleted": "beach.jpg"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/photos/{name}/file": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PhotoName"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Download the original file",
+        "operationId": "downloadPhoto",
+        "responses": {
+          "200": {
+            "description": "The file as uploaded",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified (If-None-Match matched the ETag)"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/photos/{name}/thumb": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PhotoName"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Thumbnail (JPEG, short side ~360 px)",
+        "operationId": "getThumbnail",
+        "responses": {
+          "200": {
+            "description": "Thumbnail",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/photos/{name}/show": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PhotoName"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Slideshow"
+        ],
+        "summary": "Show this photo on the TV now",
+        "operationId": "showPhoto",
+        "responses": {
+          "200": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "example": {
+                  "ok": true,
+                  "showing": "beach.jpg"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/photos/bulk": {
+      "post": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "Delete, hide or include many photos",
+        "description": "All names are checked first: if any one does not exist, nothing is changed (404).",
+        "operationId": "bulkPhotos",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action",
+                  "names"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "delete",
+                      "enable",
+                      "disable"
+                    ]
+                  },
+                  "names": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "example": {
+                "action": "disable",
+                "names": [
+                  "beach.jpg",
+                  "IMG_0042.jpg"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "example": {
+                  "action": "disable",
+                  "affected": 2
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/order": {
+      "put": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "Move photos to the front, in this order",
+        "description": "Listed photos go first in the given order; all others keep their relative order after them.",
+        "operationId": "setOrder",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "names"
+                ],
+                "properties": {
+                  "names": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "example": {
+                "names": [
+                  "first.jpg",
+                  "second.jpg"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The full new order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "order": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/rescan": {
+      "post": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "Pick up files copied into the photo folder directly",
+        "description": "Happens automatically every 30 seconds; this does it now.",
+        "operationId": "rescan",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "example": {
+                  "changed": true,
+                  "count": 86
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api": {
+      "get": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "List of endpoints (reachability check)",
+        "operationId": "index",
+        "responses": {
+          "200": {
+            "description": "Endpoints",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stats": {
+      "get": {
+        "tags": [
+          "Statistics & health"
+        ],
+        "summary": "Statistics summary: totals, shows per day, recently shown",
+        "operationId": "getStats",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60,
+              "default": 14
+            },
+            "description": "Days of per-day counts to return"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stats/photos": {
+      "get": {
+        "tags": [
+          "Statistics & health"
+        ],
+        "summary": "Per-photo statistics, sorted (paged)",
+        "operationId": "getPhotoStats",
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "most",
+                "least",
+                "recent",
+                "longest",
+                "never"
+              ],
+              "default": "most"
+            },
+            "description": "most / least shown, recently shown, longest on screen, or only photos never shown"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only names containing this text"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "sort": {
+                      "type": "string"
+                    },
+                    "photos": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Photo"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/stats/reset": {
+      "post": {
+        "tags": [
+          "Statistics & health"
+        ],
+        "summary": "Reset all statistics (photos are not touched)",
+        "operationId": "resetStats",
+        "responses": {
+          "200": {
+            "description": "Reset",
+            "content": {
+              "application/json": {
+                "example": {
+                  "ok": true,
+                  "since": 1795972978.2
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "Statistics & health"
+        ],
+        "summary": "System health: temperature, power, Wi-Fi, storage, app, watchdog",
+        "description": "Every value is best-effort: anything that can't be read is null. `watchdog` is null when the Wi-Fi watchdog isn't running.",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "Health",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Only if the frame was installed with --token"
+      }
+    },
+    "parameters": {
+      "PhotoName": {
+        "name": "name",
+        "in": "path",
+        "required": true,
+        "description": "File name, e.g. `beach.jpg`",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "example": {
+          "error": "No such photo: nope.jpg"
+        }
+      },
+      "Photo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "beach.jpg"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "In the slideshow (false = hidden)"
+          },
+          "size": {
+            "type": "integer",
+            "description": "Bytes; compare with a local file to see if it is the same photo"
+          },
+          "added": {
+            "type": "number",
+            "description": "Unix time the frame first saw it"
+          },
+          "modified": {
+            "type": "number",
+            "description": "Unix time of the file on the frame"
+          },
+          "position": {
+            "type": "integer",
+            "description": "Place in the slideshow order, 1 = first"
+          },
+          "url": {
+            "type": "string",
+            "example": "/api/photos/beach.jpg/file"
+          },
+          "thumb": {
+            "type": "string",
+            "example": "/api/photos/beach.jpg/thumb?v=1795866050"
+          },
+          "shown": {
+            "type": "integer",
+            "description": "How many times it was shown on the TV"
+          },
+          "last_shown": {
+            "type": "number",
+            "nullable": true,
+            "description": "Unix time it was last shown"
+          },
+          "seconds_shown": {
+            "type": "integer",
+            "description": "Total seconds on screen"
+          }
+        }
+      },
+      "PhotoList": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "Changes whenever the library changes"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Matching photos in total"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Photo"
+            }
+          }
+        }
+      },
+      "PhotoUpdate": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "integer",
+            "description": "1 = first; larger than the count = last"
+          },
+          "name": {
+            "type": "string",
+            "description": "New file name (409 if taken)"
+          }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "interval": {
+            "type": "number",
+            "minimum": 2,
+            "maximum": 86400,
+            "description": "Seconds per photo"
+          },
+          "shuffle": {
+            "type": "boolean"
+          },
+          "transition": {
+            "type": "string",
+            "enum": [
+              "fade",
+              "none"
+            ]
+          },
+          "fade_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5000
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "contain",
+              "cover"
+            ],
+            "description": "contain = whole photo with bars, cover = fill and crop"
+          },
+          "paused": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SettingsUpdate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Settings"
+          }
+        ],
+        "description": "Any subset of the settings"
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": "string",
+            "nullable": true,
+            "description": "Photo on the TV"
+          },
+          "current_thumb": {
+            "type": "string",
+            "nullable": true
+          },
+          "shown_at": {
+            "type": "number",
+            "nullable": true
+          },
+          "next_in": {
+            "type": "number",
+            "nullable": true,
+            "description": "Seconds to the next photo; null when paused"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "interval": {
+            "type": "number"
+          },
+          "shuffle": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "integer",
+            "nullable": true
+          },
+          "playlist_count": {
+            "type": "integer",
+            "description": "Photos in the slideshow"
+          },
+          "photo_count": {
+            "type": "integer",
+            "description": "All photos including hidden"
+          },
+          "can_go_back": {
+            "type": "boolean"
+          },
+          "library_version": {
+            "type": "integer",
+            "description": "Changes whenever the library changes"
+          },
+          "max_upload_mb": {
+            "type": "integer"
+          },
+          "screen": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "display": {
+            "type": "string"
+          }
+        }
+      },
+      "StatsSummary": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "number",
+            "description": "Unix time counting started (or was reset)"
+          },
+          "total_shows": {
+            "type": "integer"
+          },
+          "total_seconds": {
+            "type": "integer"
+          },
+          "photo_count": {
+            "type": "integer"
+          },
+          "photos_shown": {
+            "type": "integer",
+            "description": "Shown at least once"
+          },
+          "never_shown": {
+            "type": "integer"
+          },
+          "enabled_never_shown": {
+            "type": "integer",
+            "description": "Never shown but in the slideshow"
+          },
+          "average_shows": {
+            "type": "number"
+          },
+          "max_shows": {
+            "type": "integer"
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "example": "2026-11-29"
+                },
+                "shows": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "number"
+                },
+                "thumb": {
+                  "type": "string",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "number"
+          },
+          "system": {
+            "type": "object",
+            "properties": {
+              "hostname": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string",
+                "nullable": true
+              },
+              "os": {
+                "type": "string"
+              },
+              "kernel": {
+                "type": "string"
+              },
+              "uptime_s": {
+                "type": "integer",
+                "nullable": true
+              },
+              "load": {
+                "type": "array",
+                "nullable": true,
+                "items": {
+                  "type": "number"
+                }
+              },
+              "cpu_temp_c": {
+                "type": "number",
+                "nullable": true
+              },
+              "memory_total_mb": {
+                "type": "integer",
+                "nullable": true
+              },
+              "memory_available_mb": {
+                "type": "integer",
+                "nullable": true
+              },
+              "power": {
+                "type": "object",
+                "nullable": true,
+                "description": "Decoded vcgencmd get_throttled",
+                "properties": {
+                  "raw": {
+                    "type": "string",
+                    "example": "0x0"
+                  },
+                  "under_voltage_now": {
+                    "type": "boolean"
+                  },
+                  "freq_capped_now": {
+                    "type": "boolean"
+                  },
+                  "throttled_now": {
+                    "type": "boolean"
+                  },
+                  "soft_temp_limit_now": {
+                    "type": "boolean"
+                  },
+                  "under_voltage_since_boot": {
+                    "type": "boolean"
+                  },
+                  "freq_capped_since_boot": {
+                    "type": "boolean"
+                  },
+                  "throttled_since_boot": {
+                    "type": "boolean"
+                  },
+                  "soft_temp_limit_since_boot": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          },
+          "wifi": {
+            "type": "object",
+            "properties": {
+              "interface": {
+                "type": "string"
+              },
+              "ssid": {
+                "type": "string",
+                "nullable": true
+              },
+              "signal_dbm": {
+                "type": "integer",
+                "nullable": true
+              },
+              "quality_pct": {
+                "type": "integer",
+                "nullable": true
+              },
+              "ip": {
+                "type": "string"
+              },
+              "connected": {
+                "type": "boolean"
+              }
+            }
+          },
+          "storage": {
+            "type": "object",
+            "properties": {
+              "photos": {
+                "type": "object",
+                "nullable": true,
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "total_mb": {
+                    "type": "integer"
+                  },
+                  "free_mb": {
+                    "type": "integer"
+                  },
+                  "used_pct": {
+                    "type": "number"
+                  }
+                }
+              },
+              "data": {
+                "type": "object",
+                "nullable": true,
+                "description": "Only when the data folder is on another disk"
+              },
+              "library_mb": {
+                "type": "number"
+              },
+              "photo_count": {
+                "type": "integer"
+              },
+              "display_cache": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "integer"
+                  },
+                  "mb": {
+                    "type": "number"
+                  }
+                }
+              },
+              "thumbnails": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "integer"
+                  },
+                  "mb": {
+                    "type": "number"
+                  }
+                }
+              },
+              "sd_writes": {
+                "type": "object",
+                "nullable": true,
+                "description": "Bytes written to the whole SD card (all programs), from the kernel's disk counters",
+                "properties": {
+                  "device": {
+                    "type": "string",
+                    "example": "mmcblk0"
+                  },
+                  "since_boot_mb": {
+                    "type": "number"
+                  },
+                  "per_day_since_boot_mb": {
+                    "type": "number",
+                    "nullable": true
+                  },
+                  "since_app_start_mb": {
+                    "type": "number",
+                    "nullable": true
+                  },
+                  "per_day_since_app_start_mb": {
+                    "type": "number",
+                    "nullable": true,
+                    "description": "null for the first 10 minutes after the slideshow starts"
+                  }
+                }
+              }
+            }
+          },
+          "app": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string"
+              },
+              "started": {
+                "type": "number"
+              },
+              "uptime_s": {
+                "type": "integer"
+              },
+              "memory_mb": {
+                "type": "number",
+                "nullable": true
+              },
+              "python": {
+                "type": "string"
+              },
+              "display": {
+                "type": "string"
+              },
+              "screen": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "preparation": {
+                "type": "object",
+                "nullable": true,
+                "description": "How photos were prepared for the TV since the slideshow started",
+                "properties": {
+                  "fast": {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "integer"
+                      },
+                      "avg_ms": {
+                        "type": "integer",
+                        "nullable": true
+                      },
+                      "last_ms": {
+                        "type": "integer",
+                        "nullable": true
+                      }
+                    },
+                    "description": "Ready-made photos decoded straight to screen size"
+                  },
+                  "full": {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "integer"
+                      },
+                      "avg_ms": {
+                        "type": "integer",
+                        "nullable": true
+                      },
+                      "last_ms": {
+                        "type": "integer",
+                        "nullable": true
+                      }
+                    },
+                    "description": "Photos that needed rotating/scaling/framing"
+                  },
+                  "disk": {
+                    "type": "object",
+                    "properties": {
+                      "count": {
+                        "type": "integer"
+                      },
+                      "avg_ms": {
+                        "type": "integer",
+                        "nullable": true
+                      },
+                      "last_ms": {
+                        "type": "integer",
+                        "nullable": true
+                      }
+                    },
+                    "description": "Loaded from a saved copy"
+                  },
+                  "memory_hits": {
+                    "type": "integer",
+                    "description": "Shown instantly from RAM (e.g. previous)"
+                  },
+                  "memory_slots": {
+                    "type": "integer"
+                  },
+                  "disk_cache_enabled": {
+                    "type": "boolean",
+                    "description": "Saved copies are only made when the whole library fits"
+                  },
+                  "disk_cache_max": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          },
+          "watchdog": {
+            "type": "object",
+            "nullable": true,
+            "description": "Wi-Fi watchdog status, null if it isn't running",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "starting",
+                  "ok",
+                  "failing",
+                  "recovering",
+                  "waiting",
+                  "unknown"
+                ]
+              },
+              "updated": {
+                "type": "number"
+              },
+              "age_s": {
+                "type": "integer"
+              },
+              "gateway": {
+                "type": "string",
+                "nullable": true
+              },
+              "network_manager": {
+                "type": "string",
+                "nullable": true
+              },
+              "failed_checks": {
+                "type": "integer"
+              },
+              "last_ok": {
+                "type": "number",
+                "nullable": true
+              },
+              "reconnects_since_boot": {
+                "type": "integer"
+              },
+              "resets_since_boot": {
+                "type": "integer"
+              },
+              "last_action": {
+                "type": "string",
+                "nullable": true
+              },
+              "last_action_at": {
+                "type": "number",
+                "nullable": true
+              },
+              "last_watchdog_reboot": {
+                "type": "number",
+                "nullable": true
+              },
+              "settings": {
+                "type": "object"
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "number"
+                    },
+                    "msg": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Frame API</title>
+<!-- The viewer is loaded from a CDN by your browser (needs internet on this device);
+     the Pi itself only serves this page and /openapi.json. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css">
+<style>
+  body { margin: 0; background: #fff; }
+  .note { font: 14px/1.5 system-ui, sans-serif; background: #fff4e5; color: #5c3b00; border-bottom: 1px solid #f0d2a8; padding: 10px 20px; }
+  .note a { color: inherit; }
+  #fallback { display: none; font: 15px/1.6 system-ui, sans-serif; padding: 24px; max-width: 640px; }
+</style>
+</head>
+<body>
+<div class="note">
+  <b>"Try it out" works on the real frame:</b> uploads appear on the TV, deletes are permanent.
+  &nbsp;·&nbsp; <a href="/">Back to the photo frame</a> &nbsp;·&nbsp; <a href="/openapi.json">openapi.json</a>
+  (import into Postman / Insomnia)
+</div>
+<div id="ui"></div>
+<div id="fallback">
+  <h2>The API viewer could not load</h2>
+  <p>This page loads Swagger UI from <code>cdn.jsdelivr.net</code>, which needs internet access on
+  this device. The API itself works without it.</p>
+  <p>The machine-readable description is at <a href="/openapi.json">/openapi.json</a>. You can import it
+  into Postman or Insomnia, or read the full guide in <code>API.md</code>.</p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
+<script>
+  if (window.SwaggerUIBundle) {
+    window.ui = SwaggerUIBundle({
+      url: "/openapi.json",
+      dom_id: "#ui",
+      deepLinking: true,
+      persistAuthorization: true,
+      displayRequestDuration: true,
+      docExpansion: "list",
+      defaultModelsExpandDepth: 0,
+    });
+  } else {
+    document.getElementById("fallback").style.display = "block";
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+# Photo Frame for Raspberry Pi Zero
+
+Fullscreen photo slideshow on your TV (HDMI), with a web GUI and a REST API
+for uploading and managing photos from any phone or computer on your home
+network.
+
+- Starts automatically at boot, fullscreen, on a **command-line only** Pi
+  (no desktop needed). It draws straight to HDMI through KMS/DRM.
+- Built for the Pi Zero's single core and 512 MB RAM. The next photo is prepared
+  while the current one is showing, so changing photos only means copying pixels
+  to the screen.
+- **Ready-made photos take a fast path**: a photo that is exactly the screen size,
+  or an exact 2×/4×/8× JPEG of it (e.g. 3840×2160 on a 1080p screen), and upright,
+  is decoded straight to screen size: no resizing, framing or re-encoding, and
+  nothing written to the SD card. Other photos are rotated, scaled and framed
+  automatically. The last 6 photos stay in memory, so ⏮ is instant.
+- Handles **thousands of photos**: the GUI and API load pages of photos as you
+  scroll. Prepared copies of non-ready-made photos are saved (up to 300) only when
+  the whole library fits, since otherwise they'd never be reused.
+- Only one Python process, using only Pillow and pygame from apt. Nothing is
+  compiled on the Pi.
+
+## Install
+
+On Raspberry Pi OS **Lite** (Bookworm or newer), copy this folder to the Pi and run:
+
+```bash
+cd raspberry-img
+sudo ./install.sh --hdmi-1080p
+sudo reboot
+```
+
+Options: `--user pi` (account it runs as), `--photos /home/pi/photos`,
+`--port 80`, `--token SECRET` (require a password-like token for the GUI/API),
+`--hdmi-1080p` (set HDMI to 1080p at boot; recommended for 4K TVs, see below).
+
+When it finishes it prints the address. Open it from any device on your network:
+
+```
+http://<pi-ip>/          e.g. http://192.168.1.50/
+http://<hostname>.local/ e.g. http://raspberrypi.local/
+```
+
+While there are no photos, the TV shows this address too.
+
+Re-run `sudo ./install.sh` after updating the code; your photos, settings and
+cache are kept.
+
+## Using it
+
+**Web GUI**
+- **Now on TV**: preview of the current photo, ⏮ previous (goes back
+  through what was actually shown), ⏯ pause/resume, ⏭ next.
+- **Time per photo**: 5 s to 1 h presets, or type any number of seconds. **Shuffle** on/off.
+- **Display** button: fade or cut transition, fade length, and fit: *Whole photo*
+  (black bars) or *Fill screen* (cropped).
+- **Upload**: drag photos onto the page or use "choose files". JPEG, PNG, WebP, GIF and BMP.
+- **Library**: search by name, filter (all / in slideshow / hidden), scroll to load more.
+  Tap a photo to show it on the TV now, hide it from the slideshow, rename it,
+  move it earlier or later, open the original, or delete it. Drag photos to reorder them.
+  Use **Select** to hide, include or delete many at once.
+- **Statistics** tab: how often each photo was shown, when it was last shown and how long it
+  was on screen; shows per day for the last two weeks; recently shown; never-shown photos.
+- **Health** tab: CPU temperature, power supply, Wi-Fi signal, SD card space, memory, load,
+  uptime, and what the Wi-Fi watchdog has done. Updates every 5 seconds.
+- Keyboard: ← → to change photo, space to pause.
+
+You can also copy photos straight into the photo folder (scp, Samba, USB).
+New and removed files are picked up within 30 seconds.
+
+**On the TV**, a USB keyboard also works: ← → to change photo, space to pause, Esc to quit
+(the service restarts it).
+
+## REST API
+
+**Full reference for script authors: [API.md](API.md)**, including a ready-made sync
+script in [`examples/upload_folder.py`](examples/upload_folder.py).
+**Interactive docs:** open `http://<pi-ip>/docs` (or the **API** button in the GUI) to try every
+endpoint from the browser; the OpenAPI description is at `/openapi.json`. Short overview:
+
+All endpoints are under `/api`. Responses are JSON. Photo names are file names
+and must be URL-encoded (`my photo.jpg` becomes `my%20photo.jpg`).
+
+| Method & path | What it does |
+|---|---|
+| `GET /api/status` | current photo, paused, seconds to the next change, position, counts |
+| `POST /api/control/{next\|prev\|pause\|resume\|toggle}` | slideshow control |
+| `GET /api/settings` / `PATCH /api/settings` | `interval` (s, 2–86400), `shuffle`, `transition` (`fade`/`none`), `fade_ms`, `fit` (`contain`/`cover`), `paused` |
+| `GET /api/photos?offset=0&limit=100&q=&filter=all\|enabled\|hidden` | one page of photos (limit up to 500) and the `total` |
+| `POST /api/photos?name=x.jpg` | upload, with the file as the raw request body. Add `&overwrite=1` to replace a file with the same name |
+| `POST /api/photos` (multipart) | upload one or more files as form data |
+| `GET /api/photos/{name}` | one photo's details |
+| `PATCH /api/photos/{name}` | `{"enabled": false}`, `{"name": "new.jpg"}`, `{"position": 1}` |
+| `DELETE /api/photos/{name}` | delete the file |
+| `POST /api/photos/{name}/show` | show this photo on the TV now |
+| `GET /api/photos/{name}/file` / `.../thumb` | the original file / its thumbnail |
+| `POST /api/photos/bulk` | `{"action": "delete\|enable\|disable", "names": [...]}` |
+| `PUT /api/order` | `{"names": [...]}`: these photos go first, in this order |
+| `POST /api/rescan` | re-read the photo folder now |
+
+Examples:
+
+```bash
+PI=http://192.168.1.50
+curl -X POST --data-binary @beach.jpg "$PI/api/photos?name=beach.jpg"
+curl -F "a=@one.jpg" -F "b=@two.jpg" $PI/api/photos
+curl -X POST $PI/api/control/prev
+curl -X PATCH -d '{"interval": 30, "shuffle": true}' $PI/api/settings
+curl -X DELETE "$PI/api/photos/beach.jpg"
+```
+
+With `--token`, add `-H "Authorization: Bearer SECRET"` (or `?token=SECRET`).
+The GUI asks for the token once and remembers it.
+
+## Network access
+
+The GUI and API answer **only devices on your local network** (192.168.x.x,
+10.x.x.x, 172.16–31.x.x, localhost, IPv6 local addresses). Requests from other
+addresses get `403`. Do not forward the port on your router.
+To allow another range, for example a Tailscale VPN, set it in the service file:
+`Environment=PHOTOFRAME_ALLOW=100.64.0.0/10`. `any` turns the check off.
+
+## 4K TVs
+
+The Pi outputs **1080p** and the TV upscales it. A Pi Zero (like the Pi 1–3 and
+Zero 2 W) can't output 4K at all: its HDMI tops out around 1920×1200. 4K photos
+(3840×2160) are decoded at exactly half size, which is fast. A Pi 4 or Pi 5 can drive
+4K; with `--max-resolution native` the app then shows 4K photos at full resolution.
+
+There are two layers of protection:
+1. The app switches the TV to the best mode up to 1920×1080 when it starts
+   (`--max-resolution`, default `1920x1080`; `native` turns this off).
+2. `install.sh --hdmi-1080p` adds `video=HDMI-A-1:1920x1080@60` to
+   `/boot/firmware/cmdline.txt` (it keeps a backup in `cmdline.txt.photoframe.bak`).
+   This makes the whole boot run at 1080p, so it also covers the `fb` fallback.
+   It takes effect after a reboot.
+
+The log reports the mode in use (`journalctl -u photoframe`), and warns if the
+screen is still above 1080p.
+
+## Tips for a clean TV picture
+
+The Linux text console shares the screen with the slideshow. So that its cursor and
+messages (like the login prompt "My IP address is … login:") never show over the photos,
+the service runs `hide-console.sh` as root: it detaches the text console from the screen
+while the slideshow runs and gives it back when the slideshow stops (so a keyboard and the
+TV still work for troubleshooting after `sudo systemctl stop photoframe`). `--hdmi-1080p`
+also adds `vt.global_cursor_default=0` to `cmdline.txt`, so no cursor shows during boot.
+To also hide the boot messages, add `quiet` to `/boot/firmware/cmdline.txt` (it is all on one line).
+
+If fades look choppy on your TV, set the transition to **Cut** in the Display settings.
+
+## Wi-Fi watchdog
+
+A separate small service (`photoframe-watchdog`, runs as root) keeps the frame
+reachable. Every 30 seconds it checks the network (NetworkManager's state plus a ping
+to the router) and, if it stays down:
+
+1. after 3 failed checks (~1.5 min) reconnects Wi-Fi,
+2. after 8 (~4 min) resets the Wi-Fi chip (reloads its driver),
+3. after 20 (~10 min) reboots the Pi.
+
+Safety rules: ping failures only count once a ping to the router has worked since boot
+(so a router that ignores pings can't cause reboots); it never reboots within 15 minutes
+of boot, and at most once an hour. What it did is shown on the GUI's **Health** tab and in
+`journalctl -u photoframe-watchdog`.
+
+Change the numbers in `/etc/default/photoframe-watchdog` (e.g. `WATCHDOG_REBOOT=0` to never
+reboot), then `sudo systemctl restart photoframe-watchdog`. Install with `--no-watchdog` to
+turn it off.
+
+## Service commands
+
+```bash
+journalctl -u photoframe -f          # live log
+journalctl -u photoframe-watchdog    # what the Wi-Fi watchdog did
+sudo systemctl restart photoframe
+sudo systemctl stop photoframe       # frees the screen
+sudo nano /etc/systemd/system/photoframe.service   # change options, then:
+sudo systemctl daemon-reload && sudo systemctl restart photoframe
+```
+
+## Options
+
+All of these can also be set as `PHOTOFRAME_*` environment variables in the service file.
+
+| Option | Default | |
+|---|---|---|
+| `--photos` | `~/photos` | photo folder |
+| `--data` | `~/.local/share/photoframe` | settings, order, cache |
+| `--port` | 8080 (installer uses 80) | web port |
+| `--display` | `auto` | `pygame` (KMS/DRM), `fb` (`/dev/fb0`, no fades), `window` (desktop testing), `none` (headless) |
+| `--max-resolution` | `1920x1080` | highest screen mode to use; `native` = keep the TV's mode |
+| `--token` | none | require a token for the API |
+| `--allow` | none | extra networks allowed besides the local network |
+| `--display-cache` | 300 | screen-sized images kept on disk (~300–500 KB each) |
+| `--rescan` | 30 | seconds between photo-folder checks; 0 = off |
+| `--max-upload-mb` | 60 | maximum upload size |
+
+## Troubleshooting
+
+- **Black screen / "Display backend failed" in the log**: make sure no desktop is
+  running (use Raspberry Pi OS Lite) and the user is in the `video` and `render`
+  groups (the installer does this; reboot once after installing). If needed, force
+  the framebuffer: `Environment=PHOTOFRAME_DISPLAY_MODE=fb`.
+- **First start with thousands of photos**: thumbnails for the GUI are made in the
+  background at low priority (roughly half a second per photo on a Zero). The
+  slideshow runs during this.
+- **Develop on a PC**: `pip install -r requirements.txt`, then
+  `python -m photoframe --display window --photos ./photos`.
