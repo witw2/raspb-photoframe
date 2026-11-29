@@ -29,6 +29,7 @@ class Player:
         self._deck = []             # remaining photos of the current shuffle round
         self._pos = 0               # index of the current photo in the playlist
         self._placeholder = False
+        self._selection = None      # temporary playlist: {"label": str, "names": [...]}
         library.add_listener(lambda: self.command("refresh"))
         library.add_rename_listener(self._on_rename)
         settings.add_listener(self._on_settings)
@@ -39,6 +40,32 @@ class Player:
             self.current = new
         self._history = deque((new if n == old else n for n in self._history), maxlen=100)
         self._deck = [new if n == old else n for n in self._deck]
+        sel = self._selection
+        if sel and old in sel["names"]:
+            self._selection = dict(sel, names=[new if n == old else n for n in sel["names"]])
+
+    # ---- temporary playlist ("play these") -----------------------------
+    def set_selection(self, names, label=""):
+        """Play only these photos (in this order, or shuffled) until cleared."""
+        known = set(self.lib.names())
+        names = [n for n in dict.fromkeys(names) if n in known]
+        if not names:
+            raise PhotoError(400, "None of these photos exist")
+        self._selection = {"label": str(label or "")[:200], "names": names}
+        self._deck = []
+        self._pos = 0
+        self.command("show", names[0])  # start with the first (best) match
+        return len(names)
+
+    def clear_selection(self):
+        if self._selection is not None:
+            self._selection = None
+            self._deck = []
+            self.command("next")
+
+    def selection(self):
+        sel = self._selection
+        return {"label": sel["label"], "count": len(sel["names"])} if sel else None
 
     def flush_stats(self):
         """Credit the on-screen time of the current photo (call before saving/exiting)."""
@@ -79,6 +106,7 @@ class Player:
             "playlist_count": len(playlist),
             "photo_count": len(self.lib.names()),
             "can_go_back": bool(self._history),
+            "selection": self.selection(),
             "library_version": self.lib.version,
             "screen": list(self.display.size),
             "display": self.display.name,
@@ -86,6 +114,12 @@ class Player:
 
     # ---- playlist ------------------------------------------------------
     def _playlist(self):
+        sel = self._selection
+        if sel:
+            enabled = set(self.lib.names(enabled_only=True))
+            names = [n for n in sel["names"] if n in enabled and not self.renderer.is_bad(n)]
+            if names:
+                return names
         return [n for n in self.lib.names(enabled_only=True) if not self.renderer.is_bad(n)]
 
     def _ensure_deck(self, playlist):

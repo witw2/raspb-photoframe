@@ -59,7 +59,7 @@ fi
 
 echo "==> Installing packages (Pillow + pygame from apt: prebuilt, nothing to compile)"
 apt-get update -qq
-apt-get install -y --no-install-recommends python3 python3-pil python3-pygame fonts-dejavu-core iputils-ping
+apt-get install -y --no-install-recommends python3 python3-pil python3-pygame python3-numpy fonts-dejavu-core iputils-ping
 
 echo "==> Copying app to $DEST"
 rm -rf "$DEST/photoframe"

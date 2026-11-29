@@ -444,6 +444,66 @@ Every value is best-effort: anything that can't be read is `null`.
 
 ---
 
+## Search & similar photos
+
+Search works with image vectors (embeddings) from the **SigLIP 2** model
+(`google/siglip2-base-patch16-224`, 768 numbers per photo). The Pi never runs the model:
+- Photo vectors are computed on a PC by [`tools/embed/embed.py`](tools/embed/README.md) and uploaded.
+- Search text is turned into a vector by the client. The web GUI does this in the browser.
+- The Pi only stores vectors and compares them.
+
+Vectors belong to a file's **SHA-1 fingerprint**, not its name, so renaming a photo keeps its
+vector. The Pi computes fingerprints itself in the background.
+Scores are cosine similarities. Only compare them within one search: a "good" score
+differs from query to query, so sort by score instead of using a fixed threshold.
+
+### `GET /api/photos/{name}/similar`: photos most like this one
+
+Query: `offset`, `limit` (default 60, max 500), `filter` (`all|enabled|hidden`), `min_score`.
+The photo itself is left out. Answers `409` if the photo has no vector yet.
+
+```bash
+curl "http://192.168.1.29/api/photos/IMG_0042.jpg/similar?limit=5"
+# {"version": 12, "total": 6647, "offset": 0, "limit": 5, "model": "google/siglip2-base-patch16-224",
+#  "photos": [{"name": "IMG_0043.jpg", ..., "score": 0.9412}, ...]}
+```
+
+### `POST /api/search`: search with a text vector
+
+Body: `{"vector": [768 numbers], "model": "google/siglip2-base-patch16-224", "limit": 60,
+"offset": 0, "filter": "all"}`. The answer has the same shape as `similar`.
+
+To make the vector yourself (Python, `transformers`), use the same model and preparation as the GUI:
+
+```python
+inputs = processor(text=[text.lower()], padding="max_length", max_length=64, return_tensors="pt")
+v = model.get_text_features(**inputs)        # then L2-normalize
+```
+
+`python tools/embed/embed.py --pi http://192.168.1.29 --query "pies na śniegu"` does exactly this
+and prints the best matches. The model is multilingual, so queries can be in Polish.
+
+### `PUT /api/playlist`: play only these photos
+
+Body: `{"names": [...], "label": "snow"}`. Starts on the TV with the first photo and lasts until
+`DELETE /api/playlist` or a restart. Shuffle, interval and ⏮/⏭ work as usual within the
+selection, and hidden photos are skipped. `GET /api/status` shows it as
+`"selection": {"label": "snow", "count": 50}`, or `null` when all photos play.
+
+### Vector store (used by the PC tool)
+
+| | |
+|---|---|
+| `GET /api/vectors` | `model`, `dim`, `vectors`, `photos`, `fingerprinted`, `fingerprinting`, `with_vector`, `missing`, `search_available` (false without numpy) |
+| `GET /api/vectors/missing?limit=1000` | `{"missing": [{"name", "sha1", "size"}], "status": {...}}`: photos with a fingerprint but no vector |
+| `PUT /api/vectors?model=...&dim=768` | binary body of records: `SHA-1 (20 bytes) \| scale (float32 LE) \| 768 × int8`, the vector being int8 × scale. Same SHA-1 = replaced. A different model answers `409` unless `&replace=1` |
+| `DELETE /api/vectors` | drop all vectors (e.g. before switching models) |
+
+Vectors of deleted photos are dropped the next time vectors are uploaded. Until then they are
+kept, so a photo deleted and uploaded again gets its vector back at once.
+
+---
+
 ## Writing a reliable upload script
 
 The frame is a Raspberry Pi Zero, a single slow CPU on Wi-Fi. A good script:

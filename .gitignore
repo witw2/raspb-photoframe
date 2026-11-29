@@ -4,3 +4,5 @@ __pycache__/
 venv/
 photos/
 .claude/settings.local.json
+.cache/
+dist/

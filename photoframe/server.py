@@ -20,6 +20,8 @@ log = logging.getLogger(__name__)
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 CONTROL_ACTIONS = ("next", "prev", "pause", "resume", "toggle")
 PAGE_MAX = 500
+VECTOR_UPLOAD_MAX = 256 * 1024 * 1024
+FILTERS = ("all", "enabled", "hidden")
 
 
 def parse_networks(spec):
@@ -49,13 +51,14 @@ def is_local_client(addr, extra_networks):
 
 class App:
     def __init__(self, library, settings, renderer, player, token="", max_upload_mb=60,
-                 allow="", stats=None, health=None):
+                 allow="", stats=None, health=None, vectors=None):
         self.library = library
         self.settings = settings
         self.renderer = renderer
         self.player = player
         self.stats = stats
         self.health = health
+        self.vectors = vectors
         self.token = token
         self.max_upload = max_upload_mb * 1024 * 1024
         self.extra_networks = parse_networks(allow)  # None = allow everyone
@@ -239,7 +242,9 @@ class Handler(BaseHTTPRequestHandler):
                 "POST /api/photos/bulk", "PUT /api/order", "GET|PATCH /api/settings",
                 "POST /api/control/{next|prev|pause|resume|toggle}", "POST /api/rescan",
                 "GET /api/health", "GET /api/stats", "GET /api/stats/photos?sort=most|least|recent|longest|never",
-                "POST /api/stats/reset"]})
+                "POST /api/stats/reset", "GET|PUT|DELETE /api/vectors", "GET /api/vectors/missing",
+                "POST /api/search", "GET /api/photos/{name}/similar",
+                "PUT|DELETE /api/playlist"]})
 
         if r == ["status"] and method == "GET":
             st = player.status()
@@ -298,6 +303,23 @@ class Handler(BaseHTTPRequestHandler):
                 app.player.flush_stats()
                 app.stats.reset()
                 return self._json({"ok": True, "since": app.stats.since})
+
+        if r and r[0] in ("vectors", "search"):
+            return self._vectors(app, method, r)
+
+        if r == ["playlist"]:
+            if method == "PUT":
+                body = self._read_json()
+                names = body.get("names") if isinstance(body, dict) else None
+                if not isinstance(names, list) or not all(isinstance(x, str) for x in names):
+                    raise PhotoError(400, 'Expected {"names": [...], "label": "..."}')
+                count = player.set_selection(names, body.get("label", ""))
+                return self._json({"playing": count, "label": player.selection()["label"]})
+            if method == "DELETE":
+                player.clear_selection()
+                return self._json({"ok": True})
+            if method == "GET":
+                return self._json({"selection": player.selection()})
 
         if r == ["rescan"] and method == "POST":
             return self._json({"changed": lib.scan(), "count": len(lib.names())})
@@ -364,12 +386,84 @@ class Handler(BaseHTTPRequestHandler):
                 path = app.renderer.thumb(name)
                 cache = "public, max-age=31536000, immutable" if "v" in self.query else "no-cache"
                 return self._send_file(path, "image/jpeg", cache)
+            if n == 3 and method == "GET" and r[2] == "similar":
+                lib.get(name)
+                vec = self._need_vectors(app).vector_of(name)
+                if vec is None:
+                    raise PhotoError(409, "%s has no vector yet" % name)
+                return self._search_results(app, vec, None, exclude=name)
             if n == 3 and method == "POST" and r[2] == "show":
                 lib.get(name)
                 player.command("show", name)
                 return self._json({"ok": True, "showing": name})
 
         raise PhotoError(404 if method == "GET" else 405, "No route for %s /api/%s" % (method, "/".join(r)))
+
+    # ---- vectors & search ----------------------------------------------
+    def _need_vectors(self, app):
+        if not app.vectors:
+            raise PhotoError(404, "Vector search is not available")
+        return app.vectors
+
+    def _vectors(self, app, method, r):
+        vec = self._need_vectors(app)
+        if r == ["vectors"]:
+            if method == "GET":
+                return self._json(vec.status())
+            if method == "DELETE":
+                vec.clear()
+                return self._json(vec.status())
+            if method == "PUT":
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > VECTOR_UPLOAD_MAX:
+                    self.close_connection = True
+                    raise PhotoError(413, "Too much at once; send at most %d MB per request"
+                                     % (VECTOR_UPLOAD_MAX // 1048576))
+                data = self.rfile.read(length) if length else b""
+                added, replaced = vec.put(self.query.get("model", [""])[0],
+                                          self._int_param("dim", 0, 0, 10 ** 6), data,
+                                          self.query.get("replace", ["0"])[0] in ("1", "true", "yes"))
+                return self._json(dict(vec.status(), added=added, replaced=replaced))
+        if r == ["vectors", "missing"] and method == "GET":
+            return self._json({"missing": vec.missing(self._int_param("limit", 1000, 1, 10 ** 6)),
+                               "status": vec.status()})
+        if r == ["search"] and method == "POST":
+            body = self._read_json()
+            v = body.get("vector") if isinstance(body, dict) else None
+            if not isinstance(v, list) or not v or not all(
+                    isinstance(x, (int, float)) and not isinstance(x, bool) for x in v):
+                raise PhotoError(400, 'Expected {"vector": [numbers], "model": "..."}')
+            for key in ("limit", "offset", "filter", "min_score"):
+                if key in body:
+                    self.query[key] = [str(body[key])]
+            return self._search_results(app, v, body.get("model"))
+        raise PhotoError(404 if method == "GET" else 405, "No route for %s /api/%s" % (method, "/".join(r)))
+
+    def _search_results(self, app, vector, model, exclude=None):
+        """Score photos and answer with one page, best match first."""
+        offset = self._int_param("offset", 0, 0, 10 ** 9)
+        limit = self._int_param("limit", 60, 1, PAGE_MAX)
+        flt = self.query.get("filter", ["all"])[0]
+        if flt not in FILTERS:
+            raise PhotoError(400, "filter must be all, enabled or hidden")
+        try:
+            min_score = float(self.query.get("min_score", ["-1"])[0])
+        except ValueError:
+            raise PhotoError(400, "min_score must be a number")
+        items = app.library.items()
+        info = {n: i for n, i in items}
+        position = {n: p for p, (n, _) in enumerate(items, 1)}
+        names = [n for n, i in items if n != exclude and (
+            flt == "all" or (flt == "enabled") == bool(i["enabled"]))]
+        scored = [(n, s) for n, s in app.vectors.search(vector, model, names) if s >= min_score]
+        page = scored[offset:offset + limit]
+        photos = []
+        for n, s in page:
+            p = app.photo_json(n, info[n], position.get(n))
+            p["score"] = round(s, 4)
+            photos.append(p)
+        return self._json({"version": app.library.version, "total": len(scored), "offset": offset, "limit": limit,
+                           "model": app.vectors.model, "photos": photos})
 
     def _discard(self, length):
         while length > 0:

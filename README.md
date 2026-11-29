@@ -17,7 +17,7 @@ network.
 - Handles **thousands of photos**: the GUI and API load pages of photos as you
   scroll. Prepared copies of non-ready-made photos are saved (up to 300) only when
   the whole library fits, since otherwise they'd never be reused.
-- Only one Python process, using only Pillow and pygame from apt. Nothing is
+- Only one Python process, using only Pillow, pygame and numpy from apt. Nothing is
   compiled on the Pi.
 
 ## Install
@@ -59,6 +59,12 @@ cache are kept.
   Tap a photo to show it on the TV now, hide it from the slideshow, rename it,
   move it earlier or later, open the original, or delete it. Drag photos to reorder them.
   Use **Select** to hide, include or delete many at once.
+- Tap the **Now on TV** picture for that photo's options.
+- **Search** tab: describe a photo in any language ("pies na śniegu", "sunset over the
+  sea") and press Enter. The best matches come first. **Play on TV** plays the best 25–250
+  of them until you press **Back to all photos**. **More like this** in any photo's options
+  opens the most similar photos here. This needs photo vectors made on a PC first, see
+  [Smart search](#smart-search).
 - **Statistics** tab: how often each photo was shown, when it was last shown and how long it
   was on screen; shows per day for the last two weeks; recently shown; never-shown photos.
 - **Health** tab: CPU temperature, power supply, Wi-Fi signal, SD card space, memory, load,
@@ -97,6 +103,9 @@ and must be URL-encoded (`my photo.jpg` becomes `my%20photo.jpg`).
 | `POST /api/photos/bulk` | `{"action": "delete\|enable\|disable", "names": [...]}` |
 | `PUT /api/order` | `{"names": [...]}`: these photos go first, in this order |
 | `POST /api/rescan` | re-read the photo folder now |
+| `GET /api/photos/{name}/similar`, `POST /api/search` | similar photos / search with a text vector (see API.md) |
+| `PUT /api/playlist` / `DELETE /api/playlist` | play only these photos / back to all |
+| `GET\|PUT\|DELETE /api/vectors`, `GET /api/vectors/missing` | the vector store, used by `tools/embed` |
 
 Examples:
 
@@ -111,6 +120,25 @@ curl -X DELETE "$PI/api/photos/beach.jpg"
 
 With `--token`, add `-H "Authorization: Bearer SECRET"` (or `?token=SECRET`).
 The GUI asks for the token once and remembers it.
+
+## Smart search
+
+Search by what's in a photo, using SigLIP 2, a multilingual image and text model. The work
+is split three ways, so the Pi never runs the model:
+
+1. **Your PC** computes a vector (768 numbers describing the photo) for each photo and
+   uploads it: `tools/embed/embed.py`, see [its README](tools/embed/README.md). About 2
+   minutes for 10,000 photos on an RTX 3060. Run it again after adding photos: it only
+   does the new ones.
+2. **The browser** (phone or laptop) turns the search text into a vector with the same model.
+   It downloads the model once per device, about 320 MB from Hugging Face, and keeps it.
+   After that a search takes well under a second.
+3. **The Pi** stores the vectors (about 8 MB for 10,000 photos) and compares them. It
+   identifies photos by a fingerprint (SHA-1), which it computes once per photo in the
+   background, so renaming a photo keeps its vector.
+
+The Pi needs numpy for this (`install.sh` installs `python3-numpy`). numpy is loaded only
+once vectors exist, so the frame uses no extra memory until you use the feature.
 
 ## Network access
 
@@ -196,6 +224,51 @@ All of these can also be set as `PHOTOFRAME_*` environment variables in the serv
 | `--display-cache` | 300 | screen-sized images kept on disk (~300–500 KB each) |
 | `--rescan` | 30 | seconds between photo-folder checks; 0 = off |
 | `--max-upload-mb` | 60 | maximum upload size |
+
+## Performance on a Pi Zero
+
+Measured on a Raspberry Pi Zero (single core, 512 MB of which 426 MB usable) driving a 4K
+TV at 1080p, over Wi-Fi, with the slideshow running. All numbers come from `/api/health`,
+sampled every 30 seconds.
+
+### Slideshow (v1.2.0, 6,648 photos, 12-minute run)
+
+| | |
+|---|---|
+| Preparing a 3840×2160 photo for the screen | ~0.45–0.75 s, in the background while the previous photo shows. Occasionally 1–2 s when a web request arrives at the same time |
+| Photos taking the fast path (no resizing, framing or re-encoding) | 25 of 25 |
+| CPU load, 1-minute average | 0.26 on average (0.05–0.65) |
+| CPU temperature | 42–44 °C, no heatsink |
+| SD card writes | ~12 MB/day, mostly statistics. Version 1.1 wrote an estimated ~1.5 GB/day of re-encoded copies |
+| App memory | ~110 MB. About 18 MB of it keeps the last 6 photos in RAM, so ⏮ is instant |
+
+The web GUI costs about 2% CPU while the Frame tab is open and about 10% while the Health tab
+is open (it refreshes every 5 s). Nothing when it's closed.
+
+### Smart search (v1.3.0, 10,818 photos with vectors)
+
+The script ran 4 minutes idle, 38 searches, 40 searches back to back, then 3 minutes idle.
+Times are as seen by the client; a basic request takes ~35 ms there and back.
+
+| | |
+|---|---|
+| Text search (after the 768 numbers arrive) | **1.8 s** median (1.6–3.9 s) |
+| More like this | **1.7 s** median (1.6–3.3 s) |
+| Scrolling to the next 60 results | 1.9 s (every page redoes the comparison) |
+| Text encoding in the browser | ~0.2 s on a laptop. A phone takes longer; the 0.5–1 s estimate wasn't measured |
+| Vector store | 8.6 MB on disk and in RAM |
+| App memory | 135 MB idle (110 MB in 1.2.0 with 6,648 photos), 139 MB peak while searching, back to 136 MB after |
+| Free memory | 190–200 MB throughout |
+| CPU load | idle 0.36. After 40 searches back to back: 1.4 and 48 °C. Back to 0.2 and 42 °C within 3 minutes |
+| Slideshow during a burst of searches | photo preparation slowed from ~0.45 s to ~4 s (shared CPU). No photo change was seen to be late, since each photo has the whole interval to get ready. A fade that happens at the same moment as a search may stutter briefly |
+
+Each search keeps the CPU busy for about 1.7 s. Computing the vectors on an RTX 3060 PC
+(`tools/embed`) ran at about 50–90 photos/s, limited by reading the 4K JPEGs from disk,
+so a 10,000-photo library takes about 3 minutes.
+
+Possible speed-ups, not done: remember the last search's scores so scrolling is instant;
+precompute which vector belongs to which photo; keep the vectors pre-converted to decimals
+(+33 MB of RAM). Together they could bring a search well under 1 second.
 
 ## Troubleshooting
 

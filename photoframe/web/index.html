@@ -140,6 +140,16 @@ a.btn { color: var(--text); text-decoration: none; }
 .empty { color: var(--muted); padding: 40px 0; text-align: center; }
 .toolbar .search { width: 200px; padding: 7px 12px; }
 .toolbar .filter { width: auto; padding: 7px 10px; }
+#viewSearch .toolbar .search { flex: 1; width: auto; min-width: 180px; }
+.screen.clickable { cursor: pointer; }
+.screen.clickable:hover img { opacity: .92; }
+.btn.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.resultbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -4px 0 12px; font-size: 14px; }
+.resultbar b { font-weight: 650; }
+.resultbar select { width: auto; padding: 6px 8px; }
+.selinfo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; padding: 8px 10px;
+  border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.selinfo span { flex: 1; min-width: 160px; }
 .more { display: flex; justify-content: center; padding: 18px 0; min-height: 40px; }
 @media (max-width: 720px) { .toolbar .search { flex: 1; width: auto; min-width: 0; } }
 
@@ -270,6 +280,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
 
   <nav class="tabs" aria-label="Sections">
     <a href="#" data-view="frame">Frame</a>
+    <a href="#search" data-view="search">Search</a>
     <a href="#stats" data-view="stats">Statistics</a>
     <a href="#health" data-view="health">Health</a>
   </nav>
@@ -298,6 +309,8 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
         <div class="row" id="intervals"></div>
       </div>
       <label class="switch"><input type="checkbox" id="shuffle"> Shuffle</label>
+      <div class="selinfo" id="selInfo" hidden><span id="selLabel"></span>
+        <button class="btn" id="selClear" type="button">Back to all photos</button></div>
     </div>
   </section>
 
@@ -310,7 +323,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
   <div class="toolbar" id="toolbar">
     <h2>Library</h2><span class="count" id="count"></span>
     <div class="spacer"></div>
-    <input class="text search" id="search" type="search" placeholder="Search by name" autocomplete="off">
+    <input class="text search" id="search" type="search" placeholder="Search by name" autocomplete="off" enterkeyhint="search">
     <select class="text filter" id="filter" aria-label="Show">
       <option value="all">All photos</option>
       <option value="enabled">In slideshow</option>
@@ -326,8 +339,38 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
     </span>
   </div>
   <p class="hint" id="hint">Tap a photo for options. Drag photos to change the slideshow order.</p>
+
   <div class="grid" id="grid"></div>
   <div class="more" id="more"><button class="btn" id="moreBtn" type="button" hidden>Load more</button></div>
+  </div>
+
+  <!-- ===================== Search ===================== -->
+  <div id="viewSearch" hidden>
+    <div class="toolbar" style="margin-top:4px">
+      <input class="text search" id="sq" type="search" placeholder="Describe a photo, then Enter" autocomplete="off" enterkeyhint="search">
+      <button class="btn primary" id="sGo" type="button">Search</button>
+      <select class="text filter" id="srFilter" aria-label="Show">
+        <option value="all">All photos</option>
+        <option value="enabled">In slideshow</option>
+        <option value="hidden">Hidden</option>
+      </select>
+    </div>
+    <p class="hint" id="sHint">Describe what is in a photo, in any language: “pies na śniegu”, “zachód słońca nad morzem”,
+      “kids at the beach”. Or tap any photo and choose <b>More like this</b>.</p>
+    <p class="hint" id="sNote" hidden></p>
+    <p class="hint" id="modelHint" hidden></p>
+    <div class="resultbar" id="resultBar" hidden>
+      <span id="resultText"></span>
+      <div style="flex:1"></div>
+      <select class="text" id="playCount" aria-label="How many to play">
+        <option value="25">Best 25</option><option value="50" selected>Best 50</option>
+        <option value="100">Best 100</option><option value="250">Best 250</option>
+      </select>
+      <button class="btn primary" id="playResults" type="button">Play on TV</button>
+      <button class="btn" id="clearResults" type="button">Clear</button>
+    </div>
+    <div class="grid" id="sgrid"></div>
+    <div class="more" id="smore"><button class="btn" id="sMoreBtn" type="button" hidden>Load more</button></div>
   </div>
 
   <!-- ===================== Statistics ===================== -->
@@ -388,6 +431,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
     <div class="row">
       <button class="btn primary" type="button" id="pShow">Show on TV now</button>
       <button class="btn" type="button" id="pToggle"></button>
+      <button class="btn" type="button" id="pSimilar">More like this</button>
     </div>
     <div class="row">
       <button class="btn" type="button" id="pEarlier">← Earlier</button>
@@ -431,6 +475,8 @@ const PAGE = 60;
 const state = {
   photos: [], total: 0, version: -1, query: "", filter: "all", loading: false,
   status: null, statusAt: 0, settings: null, selecting: false, selected: new Set(), dlgName: null,
+  search: null,   // smart search / "more like this": {kind: "text"|"similar", label, vector|name}
+  searchId: 0,
 };
 
 // ---------- API ----------
@@ -492,6 +538,8 @@ function renderNow() {
   const s = state.status;
   if (!s) return;
   const screen = $("#screen");
+  screen.classList.toggle("clickable", !!s.current);
+  screen.title = s.current ? "Photo options" : "";
   const want = s.current_thumb ? withToken(s.current_thumb) : null;
   const img = screen.querySelector("img");
   if (want && (!img || img.dataset.src !== want)) {
@@ -507,6 +555,8 @@ function renderNow() {
   $("#playBtn").title = s.paused ? "Resume slideshow" : "Pause slideshow";
   document.querySelectorAll(".ctl:not(.big)").forEach((b) => (b.disabled = !s.playlist_count));
   $("#shuffle").checked = s.shuffle;
+  $("#selInfo").hidden = !s.selection;
+  if (s.selection) $("#selLabel").textContent = "Playing only " + s.selection.count + " photos: " + (s.selection.label || "a selection");
   const n = (x) => x.toLocaleString();
   $("#count").textContent = s.photo_count
     ? n(s.photo_count) + " photos" + (s.playlist_count !== s.photo_count ? " · " + n(s.playlist_count) + " in slideshow" : "")
@@ -779,6 +829,7 @@ function openPhoto(p) {
 async function refreshDialog() {
   loadPhotos(true).catch(() => {});
   if (state.view === "stats") loadStats().catch(() => {});
+  if (state.view === "search" && state.search) loadSearch(true).catch(() => {});
   if (!state.dlgName) { $("#photoDlg").close(); return; }
   try { openPhoto(await api("GET", "/api/photos/" + enc(state.dlgName))); }
   catch (e) { $("#photoDlg").close(); }
@@ -795,6 +846,12 @@ $("#pShow").onclick = async () => {
   $("#photoDlg").close();
   setTimeout(pollStatus, 400); setTimeout(pollStatus, 1500);
 };
+$("#screen").onclick = async () => {
+  const name = state.status && state.status.current;
+  if (!name) return;
+  try { openPhoto(await api("GET", "/api/photos/" + enc(name))); } catch (e) { toast(e.message, true); }
+};
+$("#pSimilar").onclick = () => showSimilar(state.dlgName);
 $("#pToggle").onclick = async () => {
   const p = state.dlgPhoto;
   await act(() => api("PATCH", "/api/photos/" + enc(p.name), { enabled: !p.enabled }), p.enabled ? "Hidden from slideshow" : "Included in slideshow");
@@ -1002,16 +1059,240 @@ function fmtMB(mb) { return mb == null ? "—" : mb >= 1024 ? (mb / 1024).toFixe
 const nf = (n) => (n == null ? "—" : Number(n).toLocaleString());
 
 function showView() {
-  const v = location.hash === "#stats" ? "stats" : location.hash === "#health" ? "health" : "frame";
+  const v = { "#stats": "stats", "#health": "health", "#search": "search" }[location.hash] || "frame";
   state.view = v;
   $("#viewFrame").hidden = v !== "frame";
   $("#viewStats").hidden = v !== "stats";
   $("#viewHealth").hidden = v !== "health";
+  $("#viewSearch").hidden = v !== "search";
   document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.view === v));
   if (v === "stats") loadStats().catch((e) => toast(e.message, true));
   if (v === "health") loadHealth().catch((e) => toast(e.message, true));
+  if (v === "search") enterSearch();
 }
 window.addEventListener("hashchange", showView);
+
+// ---------- smart search (Search tab) ----------
+// The browser turns the search text into a vector with SigLIP 2 (multilingual), the
+// same model the PC used for the photos; the Pi only compares vectors. The model
+// (about 320 MB) downloads once and is kept in IndexedDB: the browser's usual model
+// cache (Cache API) only exists on https pages, and the frame is plain http.
+const MODEL_ID = "google/siglip2-base-patch16-224";
+const ONNX_ID = "onnx-community/siglip2-base-patch16-224-ONNX";
+const TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1";
+const ss = { photos: [], total: 0, loading: false, filter: "all", vectors: null };
+
+const modelCache = (() => {
+  const open = () => new Promise((res, rej) => {
+    const r = indexedDB.open("pf-models", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("files");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  const run = async (mode, fn) => {
+    const db = await open();
+    return new Promise((res, rej) => {
+      const t = db.transaction("files", mode); const q = fn(t.objectStore("files"));
+      t.oncomplete = () => { db.close(); res(q.result); };
+      t.onerror = t.onabort = () => { db.close(); rej(t.error); };
+    });
+  };
+  const key = (r) => (typeof r === "string" ? r : r.url);
+  return {
+    async match(req) {
+      try {
+        const blob = await run("readonly", (s) => s.get(key(req)));
+        return blob ? new Response(blob, { headers: { "content-length": String(blob.size) } }) : undefined;
+      } catch (e) { return undefined; }
+    },
+    async put(req, resp) {
+      try { const blob = await resp.blob(); await run("readwrite", (s) => s.put(blob, key(req))); }
+      catch (e) { console.warn("Could not keep the search model for next time:", e); }
+    },
+  };
+})();
+
+let encoderP = null;
+function loadEncoder() {
+  if (encoderP) return encoderP;
+  const files = {};
+  const hint = $("#modelHint");
+  const show = () => {
+    let loaded = 0, total = 0;
+    for (const f of Object.values(files)) { loaded += f.loaded || 0; total += f.total || 0; }
+    total = Math.max(total, 320e6);  // tokenizer + text model; files report their size one by one
+    hint.hidden = false;
+    hint.textContent = loaded > 1e6 && loaded < total * 0.99
+      ? "Downloading the search model (only the first time on this device): " + Math.round(loaded / 1e6) + " of ~" + Math.round(total / 1e6) + " MB"
+      : "Preparing the search model…";
+  };
+  encoderP = (async () => {
+    show();
+    const T = await import(TRANSFORMERS_URL);
+    T.env.allowLocalModels = false;
+    T.env.useBrowserCache = false;
+    T.env.useCustomCache = true;
+    T.env.customCache = modelCache;
+    if (!self.crossOriginIsolated) T.env.backends.onnx.wasm.numThreads = 1;
+    const progress = (p) => { if (p.file && p.status === "progress") { files[p.file] = p; show(); } };
+    const tok = await T.AutoTokenizer.from_pretrained(ONNX_ID, { progress_callback: progress });
+    const model = await T.SiglipTextModel.from_pretrained(ONNX_ID, { dtype: "q8", progress_callback: progress });
+    hint.hidden = true;
+    return { tok, model };
+  })().catch((e) => {
+    encoderP = null; hint.hidden = true;
+    throw new Error("Could not load the search model: " + (e && e.message || e));
+  });
+  return encoderP;
+}
+async function encodeText(text) {
+  const { tok, model } = await loadEncoder();
+  // SigLIP 2 was trained on lowercased text padded to 64 tokens (the PC script does the same)
+  const inputs = tok([text.toLowerCase()], { padding: "max_length", max_length: 64, truncation: true });
+  const out = await model(inputs);
+  const v = Array.from(out.pooler_output.data);
+  const n = Math.hypot(...v) || 1;
+  return v.map((x) => x / n);
+}
+
+// Is the frame ready for search? Checked when the tab opens.
+async function checkVectors() {
+  try { ss.vectors = await api("GET", "/api/vectors"); } catch (e) { ss.vectors = null; }
+  const v = ss.vectors;
+  let msg = "";
+  if (!v) msg = "Can't reach the frame.";
+  else if (!v.search_available) msg = "Smart search needs numpy on the frame: sudo apt install python3-numpy, then restart the slideshow.";
+  else if (!v.vectors) msg = "No photo vectors on the frame yet. Run tools/embed on your PC first (see README).";
+  else if (v.missing > 0) msg = nf(v.missing) + " newer photos have no vector yet and won't show up here until you run tools/embed again.";
+  $("#sNote").textContent = msg;
+  $("#sNote").hidden = !msg;
+  return v && v.search_available && v.vectors > 0;
+}
+
+function searchPage(offset, limit) {
+  const s = state.search;
+  if (s.kind === "similar")
+    return api("GET", "/api/photos/" + enc(s.name) + "/similar?offset=" + offset + "&limit=" + limit + "&filter=" + ss.filter);
+  return api("POST", "/api/search", { vector: s.vector, model: MODEL_ID, offset, limit, filter: ss.filter });
+}
+async function loadSearch(reset) {
+  if (!state.search || ss.loading) return;
+  ss.loading = true;
+  const id = state.searchId;
+  try {
+    const offset = reset ? 0 : ss.photos.length;
+    const limit = reset ? Math.min(500, Math.max(PAGE, ss.photos.length)) : PAGE;
+    const data = await searchPage(offset, limit);
+    if (id !== state.searchId) return;   // a newer search started meanwhile
+    ss.total = data.total;
+    if (reset) {
+      ss.photos = data.photos;
+      $("#sgrid").replaceChildren(...ss.photos.map(makeSearchCard));
+    } else {
+      ss.photos = ss.photos.concat(data.photos);
+      $("#sgrid").append(...data.photos.map(makeSearchCard));
+    }
+    if (!ss.photos.length)
+      $("#sgrid").replaceChildren(el("div", { className: "empty", textContent: "No photos with a vector match this." }));
+    $("#sMoreBtn").hidden = ss.photos.length >= ss.total;
+    $("#sMoreBtn").textContent = "Load more (" + (ss.total - ss.photos.length).toLocaleString() + " left)";
+    renderResultBar();
+  } finally {
+    ss.loading = false;
+  }
+  sMoreObserver.unobserve($("#smore"));
+  sMoreObserver.observe($("#smore"));
+}
+function makeSearchCard(p) {
+  const c = makeCard(p);
+  c.draggable = false;
+  return c;
+}
+const sMoreObserver = new IntersectionObserver((entries) => {
+  if (entries[0].isIntersecting && state.view === "search" && state.search && ss.photos.length < ss.total && !ss.loading)
+    loadSearch(false).catch((e) => toast(e.message, true));
+}, { rootMargin: "600px" });
+$("#sMoreBtn").onclick = () => loadSearch(false).catch((e) => toast(e.message, true));
+$("#sgrid").addEventListener("click", (e) => {
+  const card = e.target.closest(".card");
+  if (card) openPhoto(ss.photos.find((p) => p.name === card.dataset.name));
+});
+
+async function startSearch(s) {
+  state.search = s;
+  state.searchId++;
+  ss.photos = [];
+  $("#sHint").hidden = true;
+  $("#resultBar").hidden = false;
+  $("#resultText").textContent = "Searching…";
+  $("#sgrid").replaceChildren();
+  try { await loadSearch(true); }
+  catch (e) { toast(e.message, true); $("#resultText").textContent = e.message; }
+}
+function renderResultBar() {
+  const s = state.search;
+  if (!s) return;
+  $("#resultText").replaceChildren(
+    s.kind === "text" ? "Best matches for " : "Photos most like ",
+    el("b", { textContent: s.label }),
+    " · " + ss.total.toLocaleString() + " photos, best first");
+}
+function clearSearch() {
+  state.search = null;
+  state.searchId++;
+  ss.photos = [];
+  $("#sq").value = "";
+  $("#resultBar").hidden = true;
+  $("#sHint").hidden = false;
+  $("#sgrid").replaceChildren();
+  $("#sMoreBtn").hidden = true;
+}
+// "More like this" from the photo dialog, wherever it was opened
+function showSimilar(name) {
+  $("#photoDlg").close();
+  if (location.hash !== "#search") location.hash = "#search";
+  $("#sq").value = "";
+  startSearch({ kind: "similar", name, label: name });
+  window.scrollTo({ top: 0 });
+}
+
+async function runTextSearch() {
+  const text = $("#sq").value.trim();
+  if (!text) return clearSearch();
+  if (!(await checkVectors())) return;
+  $("#sHint").hidden = true;
+  $("#resultBar").hidden = false;
+  $("#resultText").textContent = "Searching…";
+  try {
+    const vector = await encodeText(text);
+    startSearch({ kind: "text", label: text, vector });
+  } catch (err) { toast(err.message, true); $("#resultText").textContent = err.message; }
+}
+$("#sq").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); runTextSearch(); } });
+$("#sq").addEventListener("input", () => { if (!$("#sq").value.trim() && state.search && state.search.kind === "text") clearSearch(); });
+$("#sGo").onclick = runTextSearch;
+$("#srFilter").onchange = () => { ss.filter = $("#srFilter").value; if (state.search) loadSearch(true).catch((e) => toast(e.message, true)); };
+$("#clearResults").onclick = clearSearch;
+$("#playResults").onclick = async () => {
+  const s = state.search;
+  if (!s) return;
+  const n = Number($("#playCount").value);
+  let names = ss.photos.slice(0, n).map((p) => p.name);
+  if (names.length < n && names.length < ss.total) {
+    try { names = (await searchPage(0, n)).photos.map((p) => p.name); } catch (e) { return toast(e.message, true); }
+  }
+  const label = s.kind === "text" ? "“" + s.label + "”" : "like " + s.label;
+  await act(() => api("PUT", "/api/playlist", { names, label }), "Playing " + names.length + " photos on the TV");
+  setTimeout(pollStatus, 400);
+};
+$("#selClear").onclick = async () => {
+  await act(() => api("DELETE", "/api/playlist"), "Back to all photos");
+  setTimeout(pollStatus, 400);
+};
+// opening the tab: check the frame, and start loading the model while the user types
+async function enterSearch() {
+  if (await checkVectors()) loadEncoder().catch((e) => toast(e.message, true));
+  if (!state.search) $("#sq").focus();
+}
 
 // ---------- statistics ----------
 const st = { sort: "most", q: "", rows: [], total: 0, loading: false };

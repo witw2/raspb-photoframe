@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Photo Frame API",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "REST API of the Raspberry Pi photo frame. Full guide with scripting advice: API.md in the project.\n\n**\"Try it out\" acts on the real frame**: uploads appear on the TV and deletes are permanent.\n\nPhoto names are file names (case-sensitive). Uploading a name that already exists stores a copy as `name-1.jpg` unless `overwrite=1` is set. Only devices on the local network can call the API."
   },
   "servers": [
@@ -27,6 +27,10 @@
     {
       "name": "Statistics & health",
       "description": "Show counts per photo, system health, Wi-Fi watchdog"
+    },
+    {
+      "name": "Search & similar photos",
+      "description": "Image vectors made on a PC (tools/embed), text search, \"more like this\", and playing a temporary selection on the TV"
     }
   ],
   "security": [
@@ -849,6 +853,409 @@
           }
         }
       }
+    },
+    "/api/vectors": {
+      "get": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "Vector store state",
+        "operationId": "getVectors",
+        "responses": {
+          "200": {
+            "description": "Vector store state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VectorStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "Upload image vectors (binary)",
+        "operationId": "putVectors",
+        "description": "Body: records back to back, each `SHA-1 of the photo file (20 bytes) | scale (float32, little-endian) | dim × int8`. The vector is the int8 values × scale, L2-normalized before quantizing. A record with a known SHA-1 replaces the old one. Normally sent by tools/embed/embed.py.",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "google/siglip2-base-patch16-224"
+          },
+          {
+            "name": "dim",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "example": 768
+          },
+          {
+            "name": "replace",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            },
+            "description": "1 = drop all stored vectors first (needed to switch models)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored; the new state plus added/replaced counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/VectorStatus"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "added": {
+                          "type": "integer"
+                        },
+                        "replaced": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "Delete all vectors",
+        "operationId": "deleteVectors",
+        "responses": {
+          "200": {
+            "description": "Vector store state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VectorStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vectors/missing": {
+      "get": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "Photos that still need a vector",
+        "operationId": "missingVectors",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Photos with a fingerprint but no vector",
+            "content": {
+              "application/json": {
+                "example": {
+                  "missing": [
+                    {
+                      "name": "beach.jpg",
+                      "sha1": "2fd4e1c67a2d28fced849ee1bb76e7391b93eb12",
+                      "size": 812345
+                    }
+                  ],
+                  "status": {
+                    "photos": 6648,
+                    "fingerprinted": 6648,
+                    "with_vector": 6647,
+                    "missing": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/search": {
+      "post": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "Find photos matching a text vector",
+        "description": "Encode the text in the client with the same model as the photos (SigLIP 2: lowercase the text, pad to 64 tokens, L2-normalize), then send the vector. The web GUI does this in the browser.",
+        "operationId": "search",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "vector"
+                ],
+                "properties": {
+                  "vector": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "refused with 409 if it differs from the stored vectors' model"
+                  },
+                  "offset": {
+                    "type": "integer"
+                  },
+                  "limit": {
+                    "type": "integer"
+                  },
+                  "filter": {
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "enabled",
+                      "hidden"
+                    ]
+                  },
+                  "min_score": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Best match first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/photos/{name}/similar": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/PhotoName"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "Photos most like this one",
+        "operationId": "similarPhotos",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 60,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "enabled",
+                "hidden"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "min_score",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            },
+            "description": "leave out weaker matches"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Best match first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/playlist": {
+      "get": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "The temporary selection being played, if any",
+        "operationId": "getPlaylist",
+        "responses": {
+          "200": {
+            "description": "null when the whole library plays",
+            "content": {
+              "application/json": {
+                "example": {
+                  "selection": {
+                    "label": "“snow”",
+                    "count": 50
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "Play only these photos until cleared",
+        "description": "Starts with the first photo in the list. Lasts until DELETE or a restart. Hidden photos are skipped.",
+        "operationId": "setPlaylist",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "names"
+                ],
+                "properties": {
+                  "names": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "label": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Playing",
+            "content": {
+              "application/json": {
+                "example": {
+                  "playing": 50,
+                  "label": "snow"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "Back to all photos",
+        "operationId": "clearPlaylist",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1090,6 +1497,19 @@
           },
           "display": {
             "type": "string"
+          },
+          "selection": {
+            "type": "object",
+            "nullable": true,
+            "description": "set while a temporary selection plays",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer"
+              }
+            }
           }
         }
       },
@@ -1526,6 +1946,89 @@
                   }
                 }
               }
+            }
+          }
+        }
+      },
+      "VectorStatus": {
+        "type": "object",
+        "properties": {
+          "search_available": {
+            "type": "boolean",
+            "description": "false when numpy is missing on the Pi"
+          },
+          "model": {
+            "type": "string",
+            "nullable": true,
+            "example": "google/siglip2-base-patch16-224"
+          },
+          "dim": {
+            "type": "integer",
+            "example": 768
+          },
+          "vectors": {
+            "type": "integer",
+            "description": "stored vectors"
+          },
+          "photos": {
+            "type": "integer"
+          },
+          "fingerprinted": {
+            "type": "integer",
+            "description": "photos whose SHA-1 is known"
+          },
+          "fingerprinting": {
+            "type": "boolean",
+            "description": "the Pi is computing fingerprints right now"
+          },
+          "with_vector": {
+            "type": "integer"
+          },
+          "missing": {
+            "type": "integer",
+            "description": "fingerprinted photos without a vector"
+          },
+          "size_mb": {
+            "type": "number"
+          }
+        }
+      },
+      "SearchResults": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer",
+            "description": "photos with a vector that passed the filter"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Photo"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "score": {
+                      "type": "number",
+                      "description": "cosine similarity, higher = better match (only compare scores within one search)"
+                    }
+                  }
+                }
+              ]
             }
           }
         }
