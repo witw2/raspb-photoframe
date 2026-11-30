@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Photo Frame API",
-    "version": "1.7.1",
+    "version": "1.7.2",
     "description": "REST API of the Raspberry Pi photo frame. Full guide with scripting advice: API.md in the project.\n\n**\"Try it out\" acts on the real frame**: uploads appear on the TV and deletes are permanent.\n\nPhoto names are file names (case-sensitive). Uploading a name that already exists stores a copy as `name-1.jpg` unless `overwrite=1` is set. Only devices on the local network can call the API."
   },
   "servers": [

@@ -62,6 +62,33 @@ packages. New photos are placed next to their nearest neighbours; `--map-rebuild
 everything again, `--map-only` runs just this step, and `--no-map` skips it. The last layout
 is kept in `.cache/map.npz`.
 
+## Map video (MP4)
+
+`video.py` renders a flight through the 3D map as an MP4 on this PC, with ffmpeg (H.264). The
+frame only sends its map data once (~14 MB, cached in `.cache/video/`).
+
+```powershell
+.venv\Scripts\python video.py --pi http://192.168.1.29                                   # 45 s, 1080p
+.venv\Scripts\python video.py --pi http://192.168.1.29 --query "plaża o zachodzie" --matches 80
+.venv\Scripts\python video.py --pi http://192.168.1.29 --like 20120708.0.0052min.jpg --others hide
+```
+
+The flight: orbit around the cloud, dive into the densest cluster (or the best match), visit
+photos up close (nearest neighbours, or the best matches in a short route), pull back out.
+
+| Option | |
+|---|---|
+| `--query "text"` | photos matching the text (any language), encoded with the same model as the GUI's search |
+| `--like name.jpg` | photos similar to that photo |
+| `--matches 60` | how many best matches count |
+| `--others dim/hide/show` | what happens to the rest of the cloud (default: dimmed) |
+| `--hops 7` | photos visited up close |
+| `--seconds`, `--fps`, `--size 1080x1920` | length, smoothness, format (vertical for phones, 3840x2160 for 4K) |
+| `--title`, `--photo-size`, `--crf 26` | opening text, picture size, quality vs. file size |
+| `--preview` | 6 still frames as JPEGs instead of a video |
+
+Videos go to `out/` in the project (not in git) unless you pass `--out`.
+
 ## One-click updates: the helper
 
 Leave the helper running and you never have to type the command again. It waits quietly

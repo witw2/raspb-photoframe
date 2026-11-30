@@ -46,6 +46,32 @@ While there are no photos, the TV shows this address too.
 Re-run `sudo ./install.sh` after updating the code; your photos, settings and
 cache are kept.
 
+### Updating from a PC in one command
+
+`tools\deploy.ps1` packs the code on a Windows PC, copies it to the Pi and runs the installer
+there. It needs, once, an SSH key whose user may run the installer without a sudo password:
+
+1. On the PC: `ssh-keygen -t ed25519 -N "" -f $HOME\.ssh\photoframe_ed25519`, and in
+   `$HOME\.ssh\config`:
+   ```
+   Host frame
+       HostName 192.168.1.29
+       User cezary
+       IdentityFile ~/.ssh/photoframe_ed25519
+       IdentitiesOnly yes
+   ```
+2. On the Pi, as that user: add the public key to `~/.ssh/authorized_keys`, and allow the
+   installer in sudo:
+   ```
+   echo "cezary ALL=(root) NOPASSWD: /home/cezary/photoframe-src/install.sh" | sudo tee /etc/sudoers.d/photoframe-deploy
+   sudo chmod 440 /etc/sudoers.d/photoframe-deploy
+   ```
+3. Then, from the project folder: `powershell -ExecutionPolicy Bypass -File tools\deploy.ps1`
+   (options: `-Target`, `-Options "--user slide --photos /foto --hdmi-1080p"`, `-Url`).
+
+The installer runs as root and installs whatever is in `~/photoframe-src`, so anyone with that
+key is effectively root on the Pi: keep the key on your own PC.
+
 ## Using it
 
 **Web GUI**
@@ -83,7 +109,10 @@ cache are kept.
   pictures, the bottom line counts them and new ones appear as they're ready. Tap a photo for lines to its 6 nearest neighbours,
   **Next neighbour →** to hop along them, **Open** or **Show on TV**. Zoom in and real
   thumbnails appear. **Find the TV's photo** jumps to what's on the TV, and **Show on map** on
-  the Search tab highlights search results. See [Map](#map).
+  the Search tab highlights search results. On a computer the keyboard moves you too: hold
+  **WASD** or the **arrows** (in 3D you fly forward and sideways), **Q/E** zoom in 2D and turn in
+  3D, **R/F** go up and down in 3D, **Shift** is 3× faster and **Esc** closes the photo card.
+  See [Map](#map).
 - **New photos not processed yet**: on the PC that runs the helper, a notice on the Frame and
   Search tabs says how many new photos haven't been processed for Search and People yet, with
   an **Add them now** button. Other devices don't show it (see [Smart search](#smart-search)).

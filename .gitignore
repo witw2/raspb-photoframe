@@ -8,3 +8,4 @@ photos/
 dist/
 tools/embed/helper-settings.cmd
 tools/embed/models/
+out/

@@ -1155,6 +1155,7 @@ vecNotices.forEach((box) => (box.querySelector("button").onclick = async () => {
 }));
 document.addEventListener("keydown", (e) => {
   if (e.target.closest("input, textarea, select, dialog[open]")) return;
+  if (state.view === "map") return;          // the map uses the keys to move around
   if (e.key === "ArrowRight") control("next");
   else if (e.key === "ArrowLeft") control("prev");
   else if (e.key === " ") { e.preventDefault(); control("toggle"); }
@@ -2188,7 +2189,11 @@ function mapApplyMode() {
   t.controls = c;
   t.cam = cam;
   $("#mapModes").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === MAP.mode));
-  $("#mapHelp").textContent = three ? "drag to turn · right-drag to move · scroll or pinch to zoom" : "drag to move · scroll or pinch to zoom";
+  const touch = matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
+  $("#mapHelp").textContent = touch
+    ? (three ? "drag to turn · two fingers to move and zoom" : "drag to move · pinch to zoom")
+    : three ? "drag to turn · right-drag to move · scroll to zoom · WASD/arrows fly · Q/E turn · R/F up/down · Shift faster"
+            : "drag to move · scroll to zoom · WASD/arrows move · Q/E or −/+ zoom · Shift faster";
   if (MAP.sel >= 0) mapSelect(MAP.sel);
   mapStates();
   mapRender();
@@ -2409,6 +2414,73 @@ $("#mapCardNext").onclick = () => {   // hop to the nearest neighbour not visite
   toast("All its neighbours were visited already");
 };
 $("#mapCardClose").onclick = () => mapSelect(-1);
+
+// keyboard: hold WASD / arrows to move. 2D pans (Q/E or −/+ zoom); 3D flies the
+// camera and its pivot together (Q/E turn, R/F up and down). Shift = 3× faster.
+const MAP_KEYS = {
+  KeyW: "fwd", ArrowUp: "fwd", KeyS: "back", ArrowDown: "back",
+  KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
+  KeyQ: "q", KeyE: "e", Minus: "q", NumpadSubtract: "q", Equal: "e", NumpadAdd: "e",
+  KeyR: "up", KeyF: "down",
+};
+const mapHeld = new Set();
+let mapKeyLoop = 0, mapKeyLast = 0;
+document.addEventListener("keydown", (e) => {
+  if (state.view !== "map" || !MAP.three || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.target.closest && e.target.closest("input, textarea, select")) || document.querySelector("dialog[open]")) return;
+  if (e.key === "Escape" && MAP.sel >= 0) return mapSelect(-1);
+  const k = MAP_KEYS[e.code];
+  if (!k) return;
+  e.preventDefault();
+  mapHeld.add(k); mapLetGo.delete(k);
+  if (!mapKeyLoop) { mapKeyLast = performance.now() - 33; mapKeyLoop = requestAnimationFrame(mapKeyStep); }  // a tap moves a 30th of a second
+});
+// a key let go before the next frame still moves once
+const mapLetGo = new Set();
+document.addEventListener("keyup", (e) => { const k = MAP_KEYS[e.code]; if (k && mapHeld.has(k)) (mapKeyLoop ? mapLetGo.add(k) : mapHeld.delete(k)); });
+window.addEventListener("blur", () => { mapHeld.clear(); mapLetGo.clear(); });
+
+function mapKeyStep(now) {
+  const t = MAP.three;
+  const dt = Math.min(0.05, (now - mapKeyLast) / 1000);
+  mapKeyLast = now;
+  if (!t || !mapHeld.size || state.view !== "map") { mapKeyLoop = 0; mapHeld.clear(); mapLetGo.clear(); return; }
+  const h = (k) => (mapHeld.has(k) ? 1 : 0);
+  const boost = mapShift ? 3 : 1;
+  const ax = h("right") - h("left"), ay = h("fwd") - h("back"), az = h("e") - h("q"), up = h("up") - h("down");
+  if (MAP.mode === "2d") {
+    const c = t.ortho;
+    const speed = ((c.top - c.bottom) / c.zoom) * 0.7 * boost * dt;      // ~70% of the view per second
+    c.position.x += ax * speed; c.position.y += ay * speed;
+    t.controls.target.x += ax * speed; t.controls.target.y += ay * speed;
+    if (az) {
+      c.zoom = Math.min(t.controls.maxZoom, Math.max(t.controls.minZoom, c.zoom * Math.exp(az * 1.6 * boost * dt)));
+      c.updateProjectionMatrix();
+    }
+  } else {
+    const T = t.T, c = t.persp, tg = t.controls.target;
+    const look = tg.clone().sub(c.position);
+    const dist = Math.max(8, look.length());
+    const speed = dist * 0.8 * boost * dt;                                  // slower when close up
+    const fwd = look.clone().normalize();
+    const right = fwd.clone().cross(c.up).normalize();
+    const move = fwd.multiplyScalar(ay * speed).add(right.multiplyScalar(ax * speed)).add(new T.Vector3(0, up * speed, 0));
+    c.position.add(move); tg.add(move);
+    if (az) {                                                               // turn: swing the pivot around the camera
+      look.applyAxisAngle(new T.Vector3(0, 1, 0), -az * 1.2 * boost * dt);
+      tg.copy(c.position).add(look);
+    }
+  }
+  t.controls.update();
+  mapRender();
+  for (const k of mapLetGo) mapHeld.delete(k);
+  mapLetGo.clear();
+  mapKeyLoop = requestAnimationFrame(mapKeyStep);
+}
+let mapShift = false;
+document.addEventListener("keydown", (e) => { if (e.key === "Shift") mapShift = true; });
+document.addEventListener("keyup", (e) => { if (e.key === "Shift") mapShift = false; });
+window.addEventListener("blur", () => (mapShift = false));
 
 // ---------- statistics ----------
 const st = { sort: "most", q: "", rows: [], total: 0, loading: false };
