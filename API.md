@@ -531,6 +531,31 @@ Faces are found and grouped on a PC (`tools/embed`); the frame stores the result
 Used by the PC tool: `GET /api/people/todo`, `GET /api/people/export`, `POST /api/people/import`,
 `PUT /api/people/crops`.
 
+### Dates, camera and time of day
+
+These filters work on `GET /api/photos`, `POST /api/search` (as body fields), `GET
+/api/photos/{name}/similar` and `GET /api/people/{id}/photos`, and can be combined:
+
+| Parameter | Example | Meaning |
+|---|---|---|
+| `from`, `to` | `2005`, `2005-07`, `2005-07-08` | date range from the file name (inclusive) |
+| `onthisday` | `1` (today) or `07-08` | same month and day in any year |
+| `month` | `7` | that month in any year |
+| `camera` | `Canon EOS 350D DIGITAL` | exact camera name, as listed by `/api/meta` |
+| `daytime` | `morning`, `afternoon`, `evening`, `night` | hour taken (5–12, 12–17, 17–22, 22–5); API only |
+| `person` | `p18736dd122` | only this person's photos (`GET /api/photos` too) |
+
+`GET /api/photos?...&names=1` also returns all matching names (for `PUT /api/playlist`).
+
+`GET /api/meta`: photos per year, cameras with counts, photos per time of day, and how many
+photos have had their EXIF read: `{"years": [{"year", "photos"}], "undated", "cameras": [{"name", "photos"}],
+"daytimes": [...], "exif": {"read", "photos", "reading"}}`.
+
+`GET /api/photos/{name}` includes `"meta": {"date": {"year", "month", "day"}, "camera", "hour", "daytime"}`.
+
+`POST /api/photos/{name}/thumb` remakes the thumbnail. Thumbnail links carry `&t=` which
+changes when a thumbnail is remade, so browsers don't keep a broken copy.
+
 ### Vector store (used by the PC tool)
 
 | | |

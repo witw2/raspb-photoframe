@@ -58,6 +58,12 @@ cache are kept.
   (black bars) or *Fill screen* (cropped).
 - **Upload**: drag photos onto the page or use "choose files". JPEG, PNG, WebP, GIF and BMP.
 - **Library**: search by name, filter (all / in slideshow / hidden), scroll to load more.
+  **Filters** opens a panel with photos per year (tap a bar for that year), a from–to range
+  (year, optionally with month), a month in any year (e.g. every July), **On this day**
+  (today's date in past years) and camera. **Play on TV** plays everything that matches. The
+  same panel is on the Search tab, so "plaża" + "Mama" + 2005–2010 works. On the Search tab the
+  text is optional: with only filters and/or a person (e.g. On this day + Mama) it lists those
+  photos, and **Play on TV → All** plays them.
   Tap a photo to show it on the TV now, hide it from the slideshow, rename it,
   move it earlier or later, open the original, or delete it. Drag photos to reorder them.
   Use **Select** to hide, include or delete many at once.
@@ -178,6 +184,20 @@ is split so the Pi never runs a neural network:
 
 Only faces that are large enough are used (about 40 px or more at 1080p), so tiny faces in
 crowds are skipped. Measured on 300 photos from a family library: 454 faces in 15 groups.
+
+## Dates, cameras and time of day
+
+- **Dates** come from the file names: `YYYYMMDD` at the start, e.g. `20120708.0.0052min.jpg`.
+  A month or day of `00` means unknown: `20230000…` counts as "some time in 2023" for year
+  ranges, but not for "On this day". Nothing is read from the files for this.
+- **Camera and hour taken** come from each photo's EXIF. The frame reads only the start of each
+  file (~128 KB), once per photo, in the background at the lowest priority, and keeps the result
+  per fingerprint in `meta/exif.json` (~60 bytes per photo). New uploads are read a few
+  seconds after they arrive. The photo dialog shows the camera and roughly when in the day the
+  photo was taken; the date isn't shown, because the photos are stamped already.
+
+Filtering checks a small table in memory (date and camera per photo), so it takes
+milliseconds even with 10,000+ photos.
 
 ## Varied shuffle
 
@@ -347,6 +367,8 @@ precompute which vector belongs to which photo; keep the vectors pre-converted t
 
 ## Troubleshooting
 
+- **A thumbnail looks broken**: open the photo and press **Regenerate thumbnail**. The frame also
+  checks every thumbnail once per start and remakes empty or cut-off ones by itself.
 - **Power cuts**: settings, statistics, vectors, People and uploaded photos are written so a
   power cut leaves either the old or the new version, never an empty file. Thumbnails that
   a power cut left empty are remade automatically at the next start.

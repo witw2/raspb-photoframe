@@ -39,9 +39,15 @@ def _h(text, n):
 
 
 def _usable(path):
-    """A cache file that exists and isn't empty (a power cut can leave empty files)."""
+    """A JPEG cache file that is complete: not missing, not empty and not cut off.
+    (A power cut can leave empty or partly written files.)"""
     try:
-        return os.path.getsize(path) > 0
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            if f.tell() < 4:
+                return False
+            f.seek(-2, os.SEEK_END)
+            return f.read(2) == bytes((0xFF, 0xD9))   # every complete JPEG ends with these bytes
     except OSError:
         return False
 
@@ -65,6 +71,7 @@ class Renderer:
         self._mem_lock = threading.Lock()
         self._prep_lock = threading.Lock()
         self._thumb_lock = threading.Lock()
+        self._thumb_ok = set()  # thumbnail files already checked as complete (checked once per start)
         self._bad = {}         # name -> mtime of photos that failed to decode
         # how frames were prepared: kind -> [count, total seconds, last seconds]
         self._prep_stats = {"fast": [0, 0.0, None], "full": [0, 0.0, None], "disk": [0, 0.0, None]}
@@ -103,6 +110,25 @@ class Renderer:
             with self._thumb_lock:
                 if not _usable(path):
                     imaging.render_thumb(self.lib.path(name), path)
+        return path
+
+    def thumb_tag(self, name):
+        """Short tag that changes whenever the thumbnail file is remade (for cache-busting URLs)."""
+        try:
+            return "%x" % int(os.path.getmtime(self.thumb_path(name)))
+        except (OSError, PhotoError):
+            return "0"
+
+    def remake_thumb(self, name):
+        """Throw away the thumbnail and render it again from the photo."""
+        path = self.thumb_path(name)
+        with self._thumb_lock:
+            self._thumb_ok.discard(path)
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+            imaging.render_thumb(self.lib.path(name), path)
         return path
 
     def display_path(self, name):
@@ -282,9 +308,12 @@ class Renderer:
             self._drain_prefetch()
             try:
                 path = self.thumb_path(name)
-                if not _usable(path):   # missing, or emptied by a power cut
+                if path in self._thumb_ok:
+                    continue
+                if not _usable(path):   # missing, or emptied / cut off by a power cut
                     self.thumb(name)
                     made += 1
+                self._thumb_ok.add(path)
             except PhotoError:
                 pass
             except Exception as e:

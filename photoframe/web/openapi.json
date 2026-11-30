@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Photo Frame API",
-    "version": "1.5.2",
+    "version": "1.6.1",
     "description": "REST API of the Raspberry Pi photo frame. Full guide with scripting advice: API.md in the project.\n\n**\"Try it out\" acts on the real frame**: uploads appear on the TV and deletes are permanent.\n\nPhoto names are file names (case-sensitive). Uploading a name that already exists stores a copy as `name-1.jpg` unless `overwrite=1` is set. Only devices on the local network can call the API."
   },
   "servers": [
@@ -228,6 +228,83 @@
               ],
               "default": "all"
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": "2005",
+            "description": "from date (2005, 2005-07 or 2005-07-08), from the file name"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": "2010",
+            "description": "to date, inclusive"
+          },
+          {
+            "name": "onthisday",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "1 = today's month and day in any year, or MM-DD"
+          },
+          {
+            "name": "camera",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "camera name from /api/meta"
+          },
+          {
+            "name": "daytime",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "morning",
+                "afternoon",
+                "evening",
+                "night"
+              ]
+            }
+          },
+          {
+            "name": "names",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            },
+            "description": "1 = also return all matching names"
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "description": "that month in any year"
+          },
+          {
+            "name": "person",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "only this person's photos"
           }
         ],
         "responses": {
@@ -481,6 +558,28 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Photos"
+        ],
+        "summary": "Remake the thumbnail",
+        "operationId": "remakeThumb",
+        "responses": {
+          "200": {
+            "description": "The photo, with its new thumbnail link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Photo"
                 }
               }
             }
@@ -1069,6 +1168,40 @@
                   },
                   "min_score": {
                     "type": "number"
+                  },
+                  "from": {
+                    "type": "string",
+                    "description": "from date (2005, 2005-07 or 2005-07-08), from the file name"
+                  },
+                  "to": {
+                    "type": "string",
+                    "description": "to date, inclusive"
+                  },
+                  "onthisday": {
+                    "type": "string",
+                    "description": "1 = today's month and day in any year, or MM-DD"
+                  },
+                  "camera": {
+                    "type": "string",
+                    "description": "camera name from /api/meta"
+                  },
+                  "daytime": {
+                    "type": "string",
+                    "enum": [
+                      "morning",
+                      "afternoon",
+                      "evening",
+                      "night"
+                    ],
+                    "description": ""
+                  },
+                  "person": {
+                    "type": "string",
+                    "description": "only this person's photos"
+                  },
+                  "month": {
+                    "type": "integer",
+                    "description": "that month in any year"
                   }
                 }
               }
@@ -1148,6 +1281,63 @@
               "type": "number"
             },
             "description": "leave out weaker matches"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": "2005",
+            "description": "from date (2005, 2005-07 or 2005-07-08), from the file name"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": "2010",
+            "description": "to date, inclusive"
+          },
+          {
+            "name": "onthisday",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "1 = today's month and day in any year, or MM-DD"
+          },
+          {
+            "name": "camera",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "camera name from /api/meta"
+          },
+          {
+            "name": "daytime",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "morning",
+                "afternoon",
+                "evening",
+                "night"
+              ]
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "description": "that month in any year"
           }
         ],
         "responses": {
@@ -1720,6 +1910,63 @@
                 1
               ]
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": "2005",
+            "description": "from date (2005, 2005-07 or 2005-07-08), from the file name"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "example": "2010",
+            "description": "to date, inclusive"
+          },
+          {
+            "name": "onthisday",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "1 = today's month and day in any year, or MM-DD"
+          },
+          {
+            "name": "camera",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "camera name from /api/meta"
+          },
+          {
+            "name": "daytime",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "morning",
+                "afternoon",
+                "evening",
+                "night"
+              ]
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "description": "that month in any year"
           }
         ],
         "responses": {
@@ -1954,6 +2201,50 @@
               "schema": {
                 "type": "string",
                 "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/meta": {
+      "get": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "Photos per year, cameras, times of day",
+        "operationId": "getMeta",
+        "responses": {
+          "200": {
+            "description": "Overview",
+            "content": {
+              "application/json": {
+                "example": {
+                  "years": [
+                    {
+                      "year": 2008,
+                      "photos": 724
+                    }
+                  ],
+                  "undated": 0,
+                  "cameras": [
+                    {
+                      "name": "Canon EOS 350D DIGITAL",
+                      "photos": 2500
+                    }
+                  ],
+                  "daytimes": [
+                    {
+                      "name": "morning",
+                      "photos": 3000
+                    }
+                  ],
+                  "exif": {
+                    "read": 10818,
+                    "photos": 10818,
+                    "reading": false
+                  }
+                }
               }
             }
           }

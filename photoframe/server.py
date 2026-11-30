@@ -21,6 +21,7 @@ WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 CONTROL_ACTIONS = ("next", "prev", "pause", "resume", "toggle")
 PAGE_MAX = 500
 VECTOR_UPLOAD_MAX = 256 * 1024 * 1024
+META_KEYS = ("from", "to", "onthisday", "month", "camera", "daytime")   # date / camera / time-of-day filters
 FILTERS = ("all", "enabled", "hidden")
 
 
@@ -51,7 +52,7 @@ def is_local_client(addr, extra_networks):
 
 class App:
     def __init__(self, library, settings, renderer, player, token="", max_upload_mb=60,
-                 allow="", stats=None, health=None, vectors=None, people=None):
+                 allow="", stats=None, health=None, vectors=None, people=None, meta=None):
         self.library = library
         self.settings = settings
         self.renderer = renderer
@@ -60,6 +61,7 @@ class App:
         self.health = health
         self.vectors = vectors
         self.people = people
+        self.meta = meta
         self.token = token
         self.max_upload = max_upload_mb * 1024 * 1024
         self.extra_networks = parse_networks(allow)  # None = allow everyone
@@ -79,7 +81,8 @@ class App:
             "last_shown": stat["last"] if stat else None,
             "seconds_shown": round(stat["seconds"]) if stat else 0,
             "url": "/api/photos/%s/file" % q,
-            "thumb": "/api/photos/%s/thumb?v=%d" % (q, int(info["mtime"])),
+            # t= changes when a thumbnail is remade, so browsers never keep a broken one
+            "thumb": "/api/photos/%s/thumb?v=%d&t=%s" % (q, int(info["mtime"]), self.renderer.thumb_tag(name)),
         }
 
     def photo(self, name):
@@ -87,6 +90,8 @@ class App:
         p = self.photo_json(name, self.library.get(name), names.index(name) + 1 if name in names else None)
         if self.people:
             p["people"] = self.people.in_photo(name)
+        if self.meta:
+            p["meta"] = self.meta.info(name)
         return p
 
 
@@ -310,6 +315,11 @@ class Handler(BaseHTTPRequestHandler):
                 app.stats.reset()
                 return self._json({"ok": True, "since": app.stats.since})
 
+        if r == ["meta"] and method == "GET":
+            if not app.meta:
+                raise PhotoError(404, "Not available")
+            return self._json(app.meta.overview())
+
         if r and r[0] == "people":
             return self._people(app, method, r[1:])
 
@@ -414,6 +424,10 @@ class Handler(BaseHTTPRequestHandler):
                 if vec is None:
                     raise PhotoError(409, "%s has no vector yet" % name)
                 return self._search_results(app, vec, None, exclude=name)
+            if n == 3 and method == "POST" and r[2] == "thumb":
+                lib.get(name)
+                app.renderer.remake_thumb(name)
+                return self._json(app.photo(name))
             if n == 3 and method == "POST" and r[2] == "show":
                 lib.get(name)
                 player.command("show", name)
@@ -463,7 +477,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(v, list) or not v or not all(
                     isinstance(x, (int, float)) and not isinstance(x, bool) for x in v):
                 raise PhotoError(400, 'Expected {"vector": [numbers], "model": "..."}')
-            for key in ("limit", "offset", "filter", "min_score", "person"):
+            for key in ("limit", "offset", "filter", "min_score", "person") + META_KEYS:
                 if key in body:
                     self.query[key] = [str(body[key])]
             return self._search_results(app, v, body.get("model"))
@@ -522,7 +536,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._read_json()
                 return self._json(pp.merge(pid, (body or {}).get("into")))
             if r[1:] == ["photos"] and method == "GET":
-                names = pp.photos_of(pid)
+                names = self._meta_filter(app, pp.photos_of(pid))
                 offset = self._int_param("offset", 0, 0, 10 ** 9)
                 limit = self._int_param("limit", 60, 1, PAGE_MAX)
                 info = dict(app.library.items())
@@ -536,6 +550,13 @@ class Handler(BaseHTTPRequestHandler):
                 limit = self._int_param("limit", 120, 1, 1000)
                 return self._json({"total": len(faces), "faces": faces[offset:offset + limit]})
         raise PhotoError(404 if method == "GET" else 405, "No route for %s /api/people/%s" % (method, "/".join(r)))
+
+    def _meta_filter(self, app, names):
+        """Apply ?from=&to=&onthisday=&camera=&daytime= when given."""
+        q = {k: self.query.get(k, [""])[0] for k in META_KEYS}
+        if not app.meta or not any(q.values()):
+            return names
+        return app.meta.filter(names, q)
 
     def _client_ip(self):
         ip = self.client_address[0]
@@ -561,6 +582,7 @@ class Handler(BaseHTTPRequestHandler):
         position = {n: p for p, (n, _) in enumerate(items, 1)}
         names = [n for n, i in items if n != exclude and (
             flt == "all" or (flt == "enabled") == bool(i["enabled"]))]
+        names = self._meta_filter(app, names)
         scored = [(n, s) for n, s in app.vectors.search(vector, model, names) if s >= min_score]
         page = scored[offset:offset + limit]
         photos = []
@@ -603,12 +625,22 @@ class Handler(BaseHTTPRequestHandler):
             if (flt == "enabled" and not info["enabled"]) or (flt == "hidden" and info["enabled"]):
                 continue
             matches.append((pos, name, info))
+        keep = [n for _, n, _ in matches]
+        person = self.query.get("person", [""])[0]
+        if person and app.people:
+            only = set(app.people.photos_of(person))
+            keep = [n for n in keep if n in only]
+        keep = self._meta_filter(app, keep)
+        if len(keep) != len(matches):
+            keep = set(keep)
+            matches = [m for m in matches if m[1] in keep]
         page = matches[offset:offset + limit]
         return self._json({
             "version": version,
             "total": len(matches),
             "offset": offset,
             "limit": limit,
+            "names": [n for _, n, _ in matches] if self.query.get("names", ["0"])[0] == "1" else None,
             "photos": [app.photo_json(n, i, pos) for pos, n, i in page],
         })
 

@@ -247,6 +247,18 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
 .strip img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; background: var(--panel-2); }
 .strip span { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
 #order { align-self: flex-start; justify-self: start; width: max-content; }
+.fpanel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 0 0 14px; display: flex; flex-direction: column; gap: 12px; }
+.frow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.frow select.text { width: auto; padding: 6px 8px; }
+.fnote { font-size: 13px; margin: 0; }
+.fpanel .seg { flex-wrap: wrap; max-width: 100%; }
+.fdate { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.ychart .plot { height: 90px; }
+.ychart .cols { gap: 1px; }
+.ychart .col { cursor: pointer; }
+.ychart .b { width: 80%; border-radius: 3px 3px 0 0; }
+.ychart .col.dim .b { opacity: .3; }
+.ychart .xl span { font-size: 11px; color: var(--muted); text-align: left; white-space: nowrap; overflow: visible; }
 .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px 10px; }
 .pcard { border: 0; background: none; padding: 0; color: inherit; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; min-width: 0; }
 .pcard img, .face img, .vseq img, .strip img, .screen img, .resultbar img { -webkit-user-drag: none; user-select: none; }
@@ -376,6 +388,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
       <option value="enabled">In slideshow</option>
       <option value="hidden">Hidden</option>
     </select>
+    <button class="btn" id="fBtn" type="button">Filters</button>
     <span id="normalTools"><button class="btn" id="selectBtn" type="button">Select</button></span>
     <span id="selTools" class="row" hidden>
       <button class="btn" id="selAll" type="button">All</button>
@@ -385,6 +398,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
       <button class="btn primary" id="selDone" type="button">Done</button>
     </span>
   </div>
+  <div class="fpanel" id="fPanel" hidden></div>
   <p class="hint" id="hint">Tap a photo for options. Drag photos to change the slideshow order.</p>
 
   <div class="grid" id="grid"></div>
@@ -396,6 +410,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
     <div class="toolbar" style="margin-top:4px">
       <input class="text search" id="sq" type="search" placeholder="Describe a photo, then Enter" autocomplete="off" enterkeyhint="search">
       <button class="btn primary" id="sGo" type="button">Search</button>
+      <button class="btn" id="sfBtn" type="button">Filters</button>
       <select class="text filter" id="srPerson" aria-label="Person" hidden></select>
       <select class="text filter" id="srFilter" aria-label="Show">
         <option value="all">All photos</option>
@@ -403,7 +418,9 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
         <option value="hidden">Hidden</option>
       </select>
     </div>
-    <p class="hint" id="sHint">Describe what is in a photo, in any language: “pies na śniegu”, “zachód słońca nad morzem”,
+    <div class="fpanel" id="sfPanel" hidden></div>
+    <p class="hint" id="sHint">Leave the box empty and pick Filters or a person to list photos by date, camera or person
+      (e.g. On this day). Or describe what is in a photo, in any language: “pies na śniegu”, “zachód słońca nad morzem”,
       “kids at the beach”. Or tap any photo and choose <b>More like this</b>.</p>
     <p class="hint" id="sNote" hidden></p>
     <div class="vecnotice" id="vecNotice2" hidden><span></span><button class="btn primary" type="button" hidden>Add them now</button><div class="bar" hidden><div></div></div></div>
@@ -413,7 +430,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
       <div style="flex:1"></div>
       <select class="text" id="playCount" aria-label="How many to play">
         <option value="25">Best 25</option><option value="50" selected>Best 50</option>
-        <option value="100">Best 100</option><option value="250">Best 250</option>
+        <option value="100">Best 100</option><option value="250">Best 250</option><option value="all" id="playAll" hidden>All</option>
       </select>
       <button class="btn primary" id="playResults" type="button">Play on TV</button>
       <button class="btn" id="clearResults" type="button">Clear</button>
@@ -518,6 +535,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
     <div class="preview"><img id="pImg" alt=""></div>
     <div class="meta" id="pMeta"></div>
     <div class="meta" id="pPeople" hidden></div>
+    <div class="meta" id="pCam" hidden></div>
     <label class="field"><span>File name</span>
       <div class="row" style="flex-wrap:nowrap"><input class="text" id="pName" autocomplete="off"><button class="btn" type="button" id="pRename" hidden>Rename</button></div>
     </label>
@@ -530,6 +548,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
       <button class="btn" type="button" id="pEarlier">← Earlier</button>
       <button class="btn" type="button" id="pLater">Later →</button>
       <a class="btn" id="pOpen" target="_blank" rel="noopener" style="text-decoration:none">Open original</a>
+      <button class="btn" type="button" id="pThumb" title="Make the small preview picture again from the photo">Regenerate thumbnail</button>
       <div style="flex:1"></div>
       <button class="btn danger" type="button" id="pDelete">Delete</button>
     </div>
@@ -722,7 +741,7 @@ async function control(action) {
 // The library is loaded page by page (thousands of photos would be too much
 // for one response). `reload` refreshes the pages already on screen.
 function photosUrl(offset, limit) {
-  return "/api/photos?offset=" + offset + "&limit=" + limit + "&filter=" + state.filter + "&q=" + enc(state.query);
+  return "/api/photos?offset=" + offset + "&limit=" + limit + "&filter=" + state.filter + "&q=" + enc(state.query) + mfQuery(state.mf || {});
 }
 async function loadPhotos(reload) {
   if (state.loading) return;
@@ -774,7 +793,7 @@ $("#filter").onchange = () => { state.filter = $("#filter").value; state.photos 
 function renderGrid() {
   const grid = $("#grid");
   if (!state.photos.length) {
-    const msg = state.query || state.filter !== "all" ? "No matching photos." : "No photos yet. Drop some above.";
+    const msg = state.query || state.filter !== "all" || mfActive(state.mf || {}) ? "No matching photos." : "No photos yet. Drop some above.";
     grid.replaceChildren(Object.assign(document.createElement("div"), { className: "empty", textContent: msg }));
     grid.style.display = "block";
     return;
@@ -914,6 +933,7 @@ function openPhoto(p) {
   $("#pName").value = p.name;
   $("#pRename").hidden = true;
   showPhotoPeople(p);
+  showPhotoMeta(p);
   $("#pMeta").textContent = "#" + p.position + " of " + libCount() + " · " + fmtBytes(p.size) + " · added " + new Date(p.added * 1000).toLocaleDateString()
     + " · shown " + (p.shown || 0) + "×" + (p.last_shown ? ", last " + fmtAgo(p.last_shown) : "");
   $("#pToggle").textContent = p.enabled ? "Hide from slideshow" : "Include in slideshow";
@@ -946,6 +966,17 @@ $("#screen").onclick = async () => {
   const name = state.status && state.status.current;
   if (!name) return;
   try { openPhoto(await api("GET", "/api/photos/" + enc(name))); } catch (e) { toast(e.message, true); }
+};
+$("#pThumb").onclick = async () => {
+  const name = state.dlgName;
+  $("#pThumb").disabled = true;
+  try {
+    const p = await act(() => api("POST", "/api/photos/" + enc(name) + "/thumb"), "Thumbnail remade");
+    if (p && state.dlgName === name) { state.dlgPhoto = p; $("#pImg").src = withToken(p.thumb); }
+    // show the new picture everywhere it is on screen
+    if (p) document.querySelectorAll('.card[data-name="' + CSS.escape(name) + '"] img').forEach((im) => (im.src = withToken(p.thumb)));
+    pollStatus();
+  } finally { $("#pThumb").disabled = false; }
 };
 $("#pSimilar").onclick = () => showSimilar(state.dlgName, state.dlgPhoto && state.dlgPhoto.thumb);
 $("#pToggle").onclick = async () => {
@@ -1321,13 +1352,18 @@ async function checkVectors() {
 
 function searchPage(offset, limit) {
   const s = state.search;
+  if (s.kind === "filter")   // no text: the library, narrowed by the filters and the person
+    return api("GET", "/api/photos?offset=" + offset + "&limit=" + limit + "&filter=" + ss.filter
+      + (ss.person ? "&person=" + enc(ss.person) : "") + mfQuery(ss.mf || {}));
   if (s.kind === "similar")
     return api("GET", "/api/photos/" + enc(s.name) + "/similar?offset=" + offset + "&limit=" + limit + "&filter=" + ss.filter
-      + (ss.person ? "&person=" + enc(ss.person) : ""));
-  return api("POST", "/api/search", { vector: s.vector, model: MODEL_ID, offset, limit, filter: ss.filter, person: ss.person || "" });
+      + (ss.person ? "&person=" + enc(ss.person) : "") + mfQuery(ss.mf || {}));
+  return api("POST", "/api/search", Object.assign({ vector: s.vector, model: MODEL_ID, offset, limit, filter: ss.filter, person: ss.person || "" },
+    Object.fromEntries(META_KEYS.map((k) => [k, (ss.mf || {})[k] || ""]))));
 }
 async function loadSearch(reset) {
   if (!state.search || ss.loading) return;
+  if (state.search.kind === "filter") state.search.label = filterSearchLabel();
   ss.loading = true;
   const id = state.searchId;
   try {
@@ -1344,7 +1380,8 @@ async function loadSearch(reset) {
       $("#sgrid").append(...data.photos.map(makeSearchCard));
     }
     if (!ss.photos.length)
-      $("#sgrid").replaceChildren(el("div", { className: "empty", textContent: "No photos with a vector match this." }));
+      $("#sgrid").replaceChildren(el("div", { className: "empty", textContent: state.search.kind === "filter"
+        ? "No photos match these filters." : "No photos with a vector match this." }));
     $("#sMoreBtn").hidden = ss.photos.length >= ss.total;
     $("#sMoreBtn").textContent = "Load more (" + (ss.total - ss.photos.length).toLocaleString() + " left)";
     renderResultBar();
@@ -1393,6 +1430,12 @@ function renderResultBar() {
     $("#resultText").replaceChildren(src);
     return;
   }
+  $("#playAll").hidden = s.kind !== "filter";
+  if ($("#playCount").value === "all" && s.kind !== "filter") $("#playCount").value = "50";
+  if (s.kind === "filter") {
+    $("#resultText").replaceChildren("Photos: ", el("b", { textContent: s.label }), " · " + ss.total.toLocaleString() + " photos");
+    return;
+  }
   $("#resultText").replaceChildren(
     s.kind === "text" ? "Best matches for " : "Photos most like ",
     el("b", { textContent: s.label }),
@@ -1417,9 +1460,19 @@ function showSimilar(name, thumb) {
   window.scrollTo({ top: 0 });
 }
 
+function filterSearchLabel() {
+  const parts = [];
+  if (ss.person) { const o = $("#srPerson").selectedOptions[0]; if (o) parts.push(o.textContent); }
+  const f = mfLabel(ss.mf || {});
+  if (f) parts.push(f);
+  return parts.join(" · ");
+}
 async function runTextSearch() {
   const text = $("#sq").value.trim();
-  if (!text) return clearSearch();
+  if (!text) {   // no text: filters and/or a person on their own
+    if (mfActive(ss.mf) || ss.person) return startSearch({ kind: "filter", label: filterSearchLabel() });
+    return clearSearch();
+  }
   if (!(await checkVectors())) return;
   $("#sHint").hidden = true;
   $("#resultBar").hidden = false;
@@ -1432,18 +1485,31 @@ async function runTextSearch() {
 $("#sq").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); runTextSearch(); } });
 $("#sq").addEventListener("input", () => { if (!$("#sq").value.trim() && state.search && state.search.kind === "text") clearSearch(); });
 $("#sGo").onclick = runTextSearch;
-$("#srPerson").onchange = () => { ss.person = $("#srPerson").value; if (state.search) loadSearch(true).catch((e) => toast(e.message, true)); };
+$("#srPerson").onchange = () => {
+  ss.person = $("#srPerson").value;
+  if (!$("#sq").value.trim() && (!state.search || state.search.kind === "filter")) runTextSearch();
+  else if (state.search) loadSearch(true).catch((e) => toast(e.message, true));
+};
 $("#srFilter").onchange = () => { ss.filter = $("#srFilter").value; if (state.search) loadSearch(true).catch((e) => toast(e.message, true)); };
 $("#clearResults").onclick = clearSearch;
 $("#playResults").onclick = async () => {
   const s = state.search;
   if (!s) return;
+  if ($("#playCount").value === "all" && s.kind === "filter") {
+    try {
+      const d = await api("GET", "/api/photos?limit=1&names=1&filter=" + ss.filter + (ss.person ? "&person=" + enc(ss.person) : "") + mfQuery(ss.mf || {}));
+      await act(() => api("PUT", "/api/playlist", { names: d.names, label: s.label }), "Playing " + d.names.length + " photos on the TV");
+      setTimeout(pollStatus, 400);
+    } catch (e) { toast(e.message, true); }
+    return;
+  }
   const n = Number($("#playCount").value);
   let names = ss.photos.slice(0, n).map((p) => p.name);
   if (names.length < n && names.length < ss.total) {
     try { names = (await searchPage(0, n)).photos.map((p) => p.name); } catch (e) { return toast(e.message, true); }
   }
-  const label = s.kind === "text" ? "“" + s.label + "”" : "like " + s.label;
+  const label = s.kind === "filter" ? s.label
+    : (s.kind === "text" ? "“" + s.label + "”" : "like " + s.label) + (mfActive(ss.mf) ? " · " + mfLabel(ss.mf) : "");
   await act(() => api("PUT", "/api/playlist", { names, label }), "Playing " + names.length + " photos on the TV");
   setTimeout(pollStatus, 400);
 };
@@ -1647,6 +1713,19 @@ $("#pvPlay").onclick = async () => {
 function enterPeople() {
   if (!pp.person) loadPeople().catch((e) => toast(e.message, true));
 }
+// camera and time of day in the photo dialog
+async function showPhotoMeta(p) {
+  let m = p.meta;
+  if (m === undefined) {
+    try { m = (await api("GET", "/api/photos/" + enc(p.name))).meta; } catch (e) { m = null; }
+    if (state.dlgName !== p.name) return;
+  }
+  const parts = [];
+  if (m && m.camera) parts.push(m.camera);
+  if (m && m.hour != null) parts.push("taken around " + m.hour + ":00");
+  $("#pCam").textContent = parts.join(" · ");
+  $("#pCam").hidden = !parts.length;
+}
 // "In this photo:" line in the photo dialog
 async function showPhotoPeople(p) {
   const box = $("#pPeople");
@@ -1666,6 +1745,164 @@ async function showPhotoPeople(p) {
     box.append(i ? ", " : "", a);
   });
 }
+
+// ---------- date / camera / time-of-day filters ----------
+// One panel in the library and one on the Search tab. Dates come from the file names,
+// camera and time of day from the photos' EXIF (read by the frame in the background).
+const META_KEYS = ["from", "to", "onthisday", "month", "camera"];
+const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 15).toLocaleString(undefined, { month: "long" }));
+const MONTHS_SHORT = Array.from({ length: 12 }, (_, i) => new Date(2000, i, 15).toLocaleString(undefined, { month: "short" }));
+const fmtFilterDate = (v) => { const [y, m] = v.split("-"); return m ? MONTHS_SHORT[Number(m) - 1] + " " + y : y; };
+let metaCache = null, metaAt = 0;
+async function loadMeta(force) {
+  if (!force && metaCache && Date.now() - metaAt < 60000) return metaCache;
+  metaCache = await api("GET", "/api/meta"); metaAt = Date.now();
+  return metaCache;
+}
+function mfActive(mf) {   // a from–to range counts as one filter
+  return (mf.from || mf.to ? 1 : 0) + ["onthisday", "month", "camera"].filter((k) => mf[k]).length;
+}
+function mfQuery(mf) { return META_KEYS.filter((k) => mf[k]).map((k) => "&" + k + "=" + enc(mf[k])).join(""); }
+function mfLabel(mf) {
+  const parts = [];
+  if (mf.from || mf.to) parts.push(mf.from === mf.to ? fmtFilterDate(mf.from)
+    : (mf.from ? fmtFilterDate(mf.from) : "…") + "–" + (mf.to ? fmtFilterDate(mf.to) : "…"));
+  if (mf.onthisday) parts.push("on this day");
+  if (mf.month) parts.push(MONTHS[Number(mf.month) - 1] + ", any year");
+  if (mf.camera) parts.push(mf.camera);
+  return parts.join(" · ");
+}
+
+// box: the panel element; btn: its Filters button; mf: the filter state; onChange: reload
+function filterPanel(box, btn, mf, onChange, playable) {
+  const changed = () => { renderBtn(); render(); onChange(); };
+  const renderBtn = () => {
+    const n = mfActive(mf);
+    btn.textContent = n ? "Filters · " + n : "Filters";
+    btn.classList.toggle("on", n > 0 || !box.hidden);
+  };
+  btn.onclick = () => { box.hidden = !box.hidden; renderBtn(); if (!box.hidden) render(true); };
+
+  async function render(fresh) {
+    if (box.hidden) return;
+    let m;
+    try { m = await loadMeta(fresh); } catch (e) { box.replaceChildren(el("p", { className: "muted", textContent: e.message })); return; }
+    const years = m.years;
+    const sel = (id, opts, value, onch, label) => {
+      const s = el("select", { className: "text", ariaLabel: label });
+      opts.forEach(([v, t]) => s.append(el("option", { value: v, textContent: t })));
+      s.value = value || "";
+      s.onchange = () => onch(s.value);
+      return s;
+    };
+    const yOpts = years.map((y) => [String(y.year), y.year + " (" + nf(y.photos) + ")"]);
+    const mOpts = MONTHS.map((name, i) => [String(i + 1).padStart(2, "0"), name]);
+    // keep from <= to: "2005-07" compares correctly with "2005" as text once both are padded
+    const key = (v, end) => (v ? (v.length === 4 ? v + (end ? "-99" : "-00") : v) : "");
+    const fix = (which) => {
+      if (mf.from && mf.to && key(mf.from, false) > key(mf.to, true)) { if (which === "from") mf.to = mf.from; else mf.from = mf.to; }
+    };
+    // one date end: a year select plus an optional month select
+    const dateEnd = (which, label) => {
+      const [y, m] = (mf[which] || "").split("-");
+      const ys = sel(which, [["", label]].concat(yOpts), y, (v) => { mf[which] = v ? v + (m ? "-" + m : "") : ""; fix(which); changed(); }, label + " year");
+      const ms = sel(which + "m", [["", "any month"]].concat(mOpts), m, (v) => { mf[which] = y ? y + (v ? "-" + v : "") : ""; fix(which); changed(); }, label + " month");
+      ms.disabled = !y;
+      return el("span", { className: "fdate" }, ys, ms);
+    };
+    const from = dateEnd("from", "From"), to = dateEnd("to", "To");
+    const month = sel("month", [["", "Any month"]].concat(MONTHS.map((n, i) => [String(i + 1), n + ", any year"])),
+      mf.month, (v) => { mf.month = v; changed(); }, "Month in any year");
+    const otd = el("button", { type: "button", className: "chip" + (mf.onthisday ? " on" : ""), textContent: "On this day",
+      title: "Photos taken on today's date in past years" });
+    otd.onclick = () => { mf.onthisday = mf.onthisday ? "" : "1"; changed(); };
+    const cams = sel("camera", [["", "Any camera"]].concat(m.cameras.map((c) => [c.name, c.name + " (" + nf(c.photos) + ")"])),
+      mf.camera, (v) => { mf.camera = v; changed(); }, "Camera");
+    const clear = el("button", { type: "button", className: "btn", textContent: "Clear", disabled: !mfActive(mf) });
+    clear.onclick = () => { META_KEYS.forEach((k) => (mf[k] = "")); changed(); };
+    const row1 = el("div", { className: "frow" }, from, el("span", { className: "muted", textContent: "–" }), to);
+    const row2 = el("div", { className: "frow" }, month, otd, cams);
+    const tail = el("div", { className: "frow" }, clear);
+    if (playable) {
+      const play = el("button", { type: "button", className: "btn primary", textContent: "Play on TV", disabled: !mfActive(mf) });
+      play.onclick = () => playable(mf);
+      tail.append(play);
+    }
+    const ex = m.exif;
+    const note = ex.read < ex.photos
+      ? el("p", { className: "muted fnote", textContent: "Camera: read for " + nf(ex.read) + " of " + nf(ex.photos)
+          + " photos so far" + (ex.reading ? " (the frame is reading them now)" : "") + "." })
+      : null;
+    box.replaceChildren(...[yearChart(years, mf, changed), row1, row2, tail, note].filter(Boolean));
+  }
+
+  // photos per year; tap a bar to show that year, tap it again to clear
+  function yearChart(years, mf, changed) {
+    if (!years.length) return el("p", { className: "muted", textContent: "No dates found in the photo names." });
+    const first = years[0].year, last = years[years.length - 1].year;
+    const counts = Object.fromEntries(years.map((y) => [y.year, y.photos]));
+    const span = [];
+    for (let y = first; y <= last; y++) span.push(y);
+    const top = niceMax(Math.max(...years.map((y) => y.photos)));
+    const wrap = el("div", { className: "chart ychart" });
+    const plot = el("div", { className: "plot" });
+    for (const v of [0, top / 2, top]) plot.append(el("div", { className: "gl", style: "bottom:" + (100 * v) / top + "%" }, el("span", { textContent: nf(v) })));
+    const lo = mf.from ? Number(mf.from) : -Infinity, hi = mf.to ? Number(mf.to) : Infinity;
+    const ranged = !!(mf.from || mf.to);
+    const cols = el("div", { className: "cols", style: "grid-template-columns:repeat(" + span.length + ",1fr)" });
+    const tip = el("div", { className: "tip" });
+    span.forEach((y) => {
+      const c = counts[y] || 0;
+      const text = y + ": " + nf(c) + (c === 1 ? " photo" : " photos");
+      const col = el("div", { className: "col" + (ranged && (y < lo || y > hi) ? " dim" : ""), tabIndex: 0, role: "button", ariaLabel: text },
+        c ? el("div", { className: "b", style: "height:" + Math.max(2, (100 * c) / top) + "%" }) : null);
+      const show = () => {
+        tip.textContent = text;
+        const r = col.getBoundingClientRect(), br = wrap.getBoundingClientRect();
+        tip.style.left = r.left - br.left + r.width / 2 + "px";
+        tip.style.top = r.bottom - (r.height * c) / top - br.top + "px";
+        tip.classList.add("show");
+      };
+      const pick = () => {
+        const same = mf.from === String(y) && mf.to === String(y);
+        mf.from = mf.to = same ? "" : String(y);
+        changed();
+      };
+      col.onmouseenter = col.onfocus = show;
+      col.onmouseleave = col.onblur = () => tip.classList.remove("show");
+      col.onclick = pick;
+      col.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
+      cols.append(col);
+    });
+    plot.append(cols);
+    const xl = el("div", { className: "xl", style: "grid-template-columns:repeat(" + span.length + ",1fr)" });
+    span.forEach((y) => xl.append(el("span", { textContent: y % 10 === 0 || y === first ? String(y) : "" })));
+    wrap.append(plot, xl, tip);
+    return wrap;
+  }
+  renderBtn();
+  return { render, renderBtn };
+}
+
+// library: filters apply to the grid; Play on TV plays every matching photo
+state.mf = { from: "", to: "", onthisday: "", month: "", camera: "" };
+const libFilters = filterPanel($("#fPanel"), $("#fBtn"), state.mf, () => { state.photos = []; loadPhotos(true).catch((e) => toast(e.message, true)); },
+  async (mf) => {
+    try {
+      const d = await api("GET", photosUrl(0, 1) + "&names=1");
+      if (!d.names || !d.names.length) return toast("No photos match these filters", true);
+      const label = mfLabel(mf);
+      await act(() => api("PUT", "/api/playlist", { names: d.names, label }), "Playing " + d.names.length + " photos: " + label);
+      setTimeout(pollStatus, 400);
+    } catch (e) { toast(e.message, true); }
+  });
+// search: filters narrow the results; the result bar's Play on TV plays them
+ss.mf = { from: "", to: "", onthisday: "", month: "", camera: "" };
+// with no text, filters (and the person) alone are a search: e.g. "On this day" + "Mama"
+const searchFilters = filterPanel($("#sfPanel"), $("#sfBtn"), ss.mf, () => {
+  if (!$("#sq").value.trim() && (!state.search || state.search.kind === "filter")) runTextSearch();
+  else if (state.search) loadSearch(true).catch((e) => toast(e.message, true));
+}, null);
 
 // ---------- statistics ----------
 const st = { sort: "most", q: "", rows: [], total: 0, loading: false };
