@@ -26,7 +26,7 @@ import struct
 import threading
 import time
 
-from .library import PhotoError, load_json, save_json
+from .library import PhotoError, load_json, replace_durably, save_json
 
 log = logging.getLogger(__name__)
 
@@ -114,7 +114,7 @@ class Vectors:
         with open(tmp, "wb") as f:
             f.write(json.dumps({"format": 1, "model": self.model, "dim": self.dim}).encode() + b"\n")
             f.write(self._body)
-        os.replace(tmp, self.vec_path)
+        replace_durably(tmp, self.vec_path)
 
     def put(self, model, dim, data, replace=False):
         """Add or replace records. Returns (added, replaced)."""

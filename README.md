@@ -347,6 +347,10 @@ precompute which vector belongs to which photo; keep the vectors pre-converted t
 
 ## Troubleshooting
 
+- **Power cuts**: settings, statistics, vectors, People and uploaded photos are written so a
+  power cut leaves either the old or the new version, never an empty file. Thumbnails that
+  a power cut left empty are remade automatically at the next start.
+
 - **Black screen / "Display backend failed" in the log**: make sure no desktop is
   running (use Raspberry Pi OS Lite) and the user is in the `video` and `render`
   groups (the installer does this; reboot once after installing). If needed, force

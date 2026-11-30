@@ -5,13 +5,12 @@ seconds (and on shutdown), so an always-on frame doesn't wear out its SD card.
 """
 import json
 import logging
-import os
 import threading
 import time
 import uuid
 from collections import deque
 
-from .library import load_json
+from .library import load_json, replace_durably
 
 log = logging.getLogger(__name__)
 
@@ -113,7 +112,7 @@ class Stats:
         try:
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
-            os.replace(tmp, self.path)
+            replace_durably(tmp, self.path)
         except OSError as e:
             log.error("Could not save statistics: %s", e)
             self._dirty = True

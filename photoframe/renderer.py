@@ -37,6 +37,14 @@ def _h(text, n):
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:n]
 
 
+
+def _usable(path):
+    """A cache file that exists and isn't empty (a power cut can leave empty files)."""
+    try:
+        return os.path.getsize(path) > 0
+    except OSError:
+        return False
+
 class Renderer:
     MEM_SLOTS = 6          # frames kept in RAM (~6 MB each at 1080p): current, next and ~4 back
     SETTLE_SECONDS = 2.0   # wait for a burst of uploads to finish before a background pass
@@ -91,9 +99,9 @@ class Renderer:
     def thumb(self, name):
         """Path of the thumbnail, rendering it now if needed."""
         path = self.thumb_path(name)
-        if not os.path.exists(path):
+        if not _usable(path):
             with self._thumb_lock:
-                if not os.path.exists(path):
+                if not _usable(path):
                     imaging.render_thumb(self.lib.path(name), path)
         return path
 
@@ -274,7 +282,7 @@ class Renderer:
             self._drain_prefetch()
             try:
                 path = self.thumb_path(name)
-                if not os.path.exists(path):
+                if not _usable(path):   # missing, or emptied by a power cut
                     self.thumb(name)
                     made += 1
             except PhotoError:

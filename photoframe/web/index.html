@@ -246,9 +246,10 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
 .strip button { border: 0; padding: 0; background: none; text-align: left; color: inherit; }
 .strip img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; background: var(--panel-2); }
 .strip span { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
-#order { align-self: flex-start; }
+#order { align-self: flex-start; justify-self: start; width: max-content; }
 .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px 10px; }
 .pcard { border: 0; background: none; padding: 0; color: inherit; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; min-width: 0; }
+.pcard img, .face img, .vseq img, .strip img, .screen img, .resultbar img { -webkit-user-drag: none; user-select: none; }
 .pcard img, .pcard .noface { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; background: var(--panel-2); display: block; }
 .pcard b { font-weight: 600; font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pcard span { font-size: 12px; color: var(--muted); }
@@ -1177,7 +1178,12 @@ function renderRetry() {
 $("#file").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
 const drop = $("#drop");
 let dragDepth = 0;
-const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+// Only files dragged in from outside count: an image dragged *within* the page (a
+// thumbnail or a face) also looks like a file to the browser and must not be uploaded.
+let internalDrag = false;
+window.addEventListener("dragstart", () => { internalDrag = true; });
+window.addEventListener("dragend", () => { internalDrag = false; });
+const hasFiles = (e) => !internalDrag && e.dataTransfer && [...e.dataTransfer.types].includes("Files");
 window.addEventListener("dragenter", (e) => { if (hasFiles(e)) { dragDepth++; drop.classList.add("over"); } });
 window.addEventListener("dragleave", (e) => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; drop.classList.remove("over"); } });
 window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
@@ -1185,6 +1191,7 @@ window.addEventListener("drop", (e) => {
   if (!hasFiles(e)) return;
   e.preventDefault();
   dragDepth = 0; drop.classList.remove("over");
+  internalDrag = false;
   addFiles(e.dataTransfer.files);
 });
 

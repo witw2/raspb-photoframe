@@ -36,11 +36,37 @@ def load_json(path, default):
         return default
 
 
+def sync_dir(path):
+    """Make a rename in this folder survive a power cut."""
+    try:
+        fd = os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY)
+    except (OSError, AttributeError):
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def replace_durably(tmp, path):
+    """Rename tmp over path so that a power cut leaves either the old or the new file.
+
+    Without the fsync, the SD card may get the rename before the contents: after a
+    power cut the file then exists but is empty. Call after writing and closing tmp.
+    """
+    with open(tmp, "rb+") as f:
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    sync_dir(path)
+
+
 def save_json(path, data):
     tmp = "%s.%s.tmp" % (path, uuid.uuid4().hex[:8])
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1, ensure_ascii=False)
-    os.replace(tmp, path)
+    replace_durably(tmp, path)
 
 
 def clean_name(raw):
@@ -271,6 +297,8 @@ class Library:
                         raise PhotoError(400, "Upload of %s was cut short" % name)
                     f.write(chunk)
                     remaining -= len(chunk)
+                f.flush()
+                os.fsync(f.fileno())   # the photo must be on the card before it is renamed in
             if verify:
                 try:
                     verify(tmp)
@@ -279,6 +307,7 @@ class Library:
             with self.lock:
                 final = name if overwrite else self._unique(name)
                 os.replace(tmp, self.path(final))
+                sync_dir(self.path(final))
                 st = os.stat(self.path(final))
                 p = self._photos.get(final)
                 if p is None:

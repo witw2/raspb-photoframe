@@ -273,6 +273,8 @@ class People:
                     self.crop_idx[fid] = [pos, size]
                     added += 1
                     off += 5 + n + size
+                out.flush()
+                os.fsync(out.fileno())   # pictures on the card before the index points at them
             save_json(self.crop_idx_path, self.crop_idx)
             self._ver += 1
         return added
