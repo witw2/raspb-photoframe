@@ -556,6 +556,18 @@ photos have had their EXIF read: `{"years": [{"year", "photos"}], "undated", "ca
 `POST /api/photos/{name}/thumb` remakes the thumbnail. Thumbnail links carry `&t=` which
 changes when a thumbnail is remade, so browsers don't keep a broken copy.
 
+### Map
+
+`GET /api/map`: the whole map in one response (~1 MB for 10,000 photos, cached on the frame):
+`names`, `xy` (2 numbers per photo, about −1…1), `xyz` (3 per photo), `slot` (position in
+the atlas, −1 = not made yet), `k` and `knn` (k neighbour indices per photo, into `names`),
+`missing` (photos with no position yet) and `atlas`: `{"cell": 64, "grid": 16, "page": 1024,
+"pages": [links]}`. Slot s is on page s ÷ 256, at column s mod 16, row (s mod 256) ÷ 16.
+
+`GET /api/map/progress`: `{"made", "photos", "pages", "building"}`, cheap, for watching the
+atlas being made. `GET /api/map/atlas/{n}.jpg`: an atlas page. Used by the PC tool: `GET /api/vectors/file`
+(all vectors), `GET` and `PUT /api/map/layout`.
+
 ### Vector store (used by the PC tool)
 
 | | |

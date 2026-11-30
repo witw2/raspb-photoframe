@@ -202,7 +202,11 @@ def to_record(sha1hex, vec):
 
 # ---- commands ------------------------------------------------------------
 def run_all(args, pi, progress=None):
-    """Vectors first (search, varied shuffle), then faces (People). Returns photos processed."""
+    """Vectors (search, varied shuffle), faces (People), then the map layout.
+    Returns how many photos were processed."""
+    if args.map_only:
+        import mapper
+        return mapper.sync_map(args, pi, progress)
     added = 0 if args.faces_only else sync(args, pi, progress)
     if not args.no_faces:
         import faces
@@ -211,6 +215,9 @@ def run_all(args, pi, progress=None):
             added += faces.sync_faces(args, pi, find, progress)
         else:
             print("People: face models not found in tools/embed/models, skipping (see README)")
+    if not args.no_map and not args.faces_only:
+        import mapper
+        added = max(added, mapper.sync_map(args, pi, progress))
     return added
 
 
@@ -373,7 +380,7 @@ def run_child(args, pi):
     cmd = [sys.executable, os.path.abspath(__file__), "--pi", pi.base, "--child-run"]
     for a in args.archive:
         cmd += ["--archive", a]
-    for flag in ("no_faces", "faces_only"):
+    for flag in ("no_faces", "faces_only", "map_only", "map_rebuild", "no_map"):
         if getattr(args, flag):
             cmd.append("--" + flag.replace("_", "-"))
     env = dict(os.environ, PHOTOFRAME_TOKEN=args.token or "", PYTHONIOENCODING="utf-8")
@@ -438,6 +445,9 @@ def main():
                     help="keep running and add new photos when you press the button in the frame's GUI")
     ap.add_argument("--child-run", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--faces-only", action="store_true", help="only find and group faces (People)")
+    ap.add_argument("--map-only", action="store_true", help="only update the photo map layout")
+    ap.add_argument("--map-rebuild", action="store_true", help="lay out the whole map again from scratch")
+    ap.add_argument("--no-map", action="store_true", help="skip the photo map")
     ap.add_argument("--no-faces", action="store_true", help="skip faces (People)")
     ap.add_argument("--auto", action="store_true",
                     help="with --helper: add new photos by itself, without waiting for the button")

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Photo Frame API",
-    "version": "1.6.1",
+    "version": "1.7.1",
     "description": "REST API of the Raspberry Pi photo frame. Full guide with scripting advice: API.md in the project.\n\n**\"Try it out\" acts on the real frame**: uploads appear on the TV and deletes are permanent.\n\nPhoto names are file names (case-sensitive). Uploading a name that already exists stores a copy as `name-1.jpg` unless `overwrite=1` is set. Only devices on the local network can call the API."
   },
   "servers": [
@@ -35,6 +35,10 @@
     {
       "name": "People",
       "description": "Faces found and grouped on a PC; names, merges and removals made here"
+    },
+    {
+      "name": "Map",
+      "description": "Photos laid out by similarity (layout from the PC, small pictures made on the frame)"
     }
   ],
   "security": [
@@ -2244,6 +2248,231 @@
                     "photos": 10818,
                     "reading": false
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/map": {
+      "get": {
+        "tags": [
+          "Map"
+        ],
+        "summary": "The whole map: positions, neighbours, atlas pages",
+        "operationId": "getMap",
+        "responses": {
+          "200": {
+            "description": "Map data",
+            "content": {
+              "application/json": {
+                "example": {
+                  "ready": true,
+                  "count": 2,
+                  "missing": 0,
+                  "names": [
+                    "a.jpg",
+                    "b.jpg"
+                  ],
+                  "xy": [
+                    0.1,
+                    -0.3,
+                    0.12,
+                    -0.28
+                  ],
+                  "xyz": [
+                    0.1,
+                    -0.3,
+                    0.5,
+                    0.12,
+                    -0.28,
+                    0.48
+                  ],
+                  "slot": [
+                    0,
+                    1
+                  ],
+                  "k": 1,
+                  "knn": [
+                    1,
+                    0
+                  ],
+                  "atlas": {
+                    "cell": 64,
+                    "grid": 16,
+                    "page": 1024,
+                    "pages": [
+                      "/api/map/atlas/0.jpg?v=1a2b"
+                    ],
+                    "building": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/map/atlas/{page}": {
+      "parameters": [
+        {
+          "name": "page",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "example": "0.jpg"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Map"
+        ],
+        "summary": "An atlas page (1024x1024 JPEG, 256 small pictures)",
+        "operationId": "getAtlas",
+        "responses": {
+          "200": {
+            "description": "JPEG",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/map/layout": {
+      "get": {
+        "tags": [
+          "Map"
+        ],
+        "summary": "Photos placed in the current layout (PC tool)",
+        "operationId": "getLayout",
+        "responses": {
+          "200": {
+            "description": "Fingerprints",
+            "content": {
+              "application/json": {
+                "example": {
+                  "order": [
+                    "2fd4e1c6…"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Map"
+        ],
+        "summary": "Upload a layout (PC tool)",
+        "operationId": "putLayout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "order": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "xy": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "xyz": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "k": {
+                    "type": "integer"
+                  },
+                  "knn": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "example": {
+                  "points": 10818
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/vectors/file": {
+      "get": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "All vectors as stored (PC tool)",
+        "operationId": "vectorsFile",
+        "responses": {
+          "200": {
+            "description": "vectors.bin",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/map/progress": {
+      "get": {
+        "tags": [
+          "Map"
+        ],
+        "summary": "How far the small pictures are",
+        "operationId": "mapProgress",
+        "responses": {
+          "200": {
+            "description": "Progress",
+            "content": {
+              "application/json": {
+                "example": {
+                  "made": 7767,
+                  "photos": 10818,
+                  "pages": 30,
+                  "building": true,
+                  "has_layout": true
                 }
               }
             }

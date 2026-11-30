@@ -192,7 +192,21 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .toast.bad { background: var(--danger); color: #fff; }
 
 /* ---- Tabs ---- */
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 0 0 18px; }
+/* the tab row scrolls sideways on narrow phones instead of making the page wider: a page wider
+   than the screen makes phone browsers zoom everything out */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 0 0 18px;
+  overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs a { flex: none; white-space: nowrap; }
+@media (max-width: 480px) {
+  .tabs a { padding: 9px 9px; font-size: 13.5px; }
+  /* soft edges hint that the tab row scrolls */
+  .tabs { -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+          mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); }
+}
+.pgrid > p { grid-column: 1 / -1; }
+/* the statistics sort buttons wrap instead of being cut off on phones */
+#statSort { flex-wrap: wrap; max-width: 100%; }
 .tabs a { padding: 9px 14px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px;
   border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .tabs a:hover { color: var(--text); }
@@ -253,6 +267,31 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
 .fnote { font-size: 13px; margin: 0; }
 .fpanel .seg { flex-wrap: wrap; max-width: 100%; }
 .fdate { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+#viewMap { position: fixed; left: 0; right: 0; bottom: 0; top: var(--maptop, 120px); z-index: 5; background: #111; }
+#viewMap:fullscreen { top: 0; }
+.mapbox { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
+.mapbox canvas { display: block; width: 100%; height: 100%; }
+.mapbar { position: absolute; left: 10px; top: 10px; right: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; pointer-events: none; }
+.mapbar > * { pointer-events: auto; }
+.mapbar .glass { background: rgba(20,20,20,.72); color: #eee; border: 1px solid rgba(255,255,255,.12); border-radius: 10px;
+  padding: 6px 10px; display: flex; gap: 8px; align-items: center; font-size: 13px; backdrop-filter: blur(6px); }
+.mapbar .seg { background: rgba(20,20,20,.72); border-color: rgba(255,255,255,.18); }
+.mapbar .seg button { color: #ddd; }
+.mapbar .seg button.on { background: #eee; color: #111; }
+.mapbar .btn { background: rgba(20,20,20,.72); color: #eee; border-color: rgba(255,255,255,.18); }
+.mapbar input[type=range] { width: 120px; accent-color: #e8a55a; }
+.mapinfo { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 280px); color: #bbb; font-size: 12px;
+  background: rgba(20,20,20,.6); padding: 4px 8px; border-radius: 8px; pointer-events: none; }
+#mapHd { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#mapHd img { position: absolute; object-fit: cover; border-radius: 3px; }
+#mapTip { position: absolute; pointer-events: none; background: rgba(0,0,0,.78); color: #fff; font-size: 12px; padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
+.mapcard { position: absolute; right: 10px; bottom: 10px; width: 250px; max-width: calc(100% - 20px); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow); }
+.mapcard img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 8px; }
+.mapcard .nm { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mapcard .row { display: flex; gap: 6px; flex-wrap: wrap; }
+.mapcard .x { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+@media (max-width: 600px) { .mapinfo { max-width: calc(100% - 20px); bottom: auto; top: 108px; } }
 .ychart .plot { height: 90px; }
 .ychart .cols { gap: 1px; }
 .ychart .col { cursor: pointer; }
@@ -316,6 +355,10 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
   .controls { justify-content: center; }
 }
 </style>
+<script type="importmap">
+{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+             "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
 </head>
 <body>
 <div class="wrap">
@@ -333,6 +376,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
     <a href="#" data-view="frame">Frame</a>
     <a href="#search" data-view="search">Search</a>
     <a href="#people" data-view="people">People</a>
+    <a href="#map" data-view="map">Map</a>
     <a href="#stats" data-view="stats">Statistics</a>
     <a href="#health" data-view="health">Health</a>
   </nav>
@@ -433,6 +477,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
         <option value="100">Best 100</option><option value="250">Best 250</option><option value="all" id="playAll" hidden>All</option>
       </select>
       <button class="btn primary" id="playResults" type="button">Play on TV</button>
+      <button class="btn" id="mapResults" type="button">Show on map</button>
       <button class="btn" id="clearResults" type="button">Clear</button>
     </div>
     <div class="grid" id="sgrid"></div>
@@ -470,6 +515,32 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
       <p class="hint" id="pvHint" style="margin-top:10px"></p>
       <div class="grid" id="pvGrid"></div>
       <div class="more"><button class="btn" id="pvMore" type="button" hidden>Load more</button></div>
+    </div>
+  </div>
+
+  <!-- ===================== Map ===================== -->
+  <div id="viewMap" hidden>
+    <div class="mapbox" id="mapBox">
+      <div id="mapHd"></div>
+      <div id="mapTip" hidden></div>
+      <div class="mapbar">
+        <div class="seg" id="mapModes"><button type="button" data-v="2d">2D</button><button type="button" data-v="3d">3D</button></div>
+        <label class="glass" title="Size of the pictures">Size <input type="range" id="mapSize" min="-1.7" max="2.6" step="0.05"></label>
+        <button class="btn" id="mapTv" type="button">Find the TV's photo</button>
+        <button class="btn" id="mapFull" type="button" title="Full screen">⛶</button>
+        <span class="glass" id="mapHl" hidden><span id="mapHlText"></span><button class="btn" id="mapHlClear" type="button">Show all</button></span>
+      </div>
+      <div class="mapinfo"><span id="mapStatus"></span> · <span id="mapHelp"></span></div>
+      <div class="mapcard" id="mapCard" hidden>
+        <button class="x" id="mapCardClose" type="button" aria-label="Close">×</button>
+        <img id="mapCardImg" alt="">
+        <div class="nm" id="mapCardName"></div>
+        <div class="row">
+          <button class="btn" id="mapCardOpen" type="button">Open</button>
+          <button class="btn" id="mapCardTv" type="button">Show on TV</button>
+          <button class="btn primary" id="mapCardNext" type="button">Next neighbour →</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -669,6 +740,9 @@ function renderNow() {
   const order = s.order || (s.shuffle ? "shuffle" : "in_order");
   $("#order").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === order));
   renderVecNotice(s.search);
+  if (state.view === "map" && typeof MAP !== "undefined" && MAP.three && MAP.tvName !== s.current) {
+    MAP.tvName = s.current; mapStates(); mapRender();   // keep the "on TV" frame on the right photo
+  }
   $("#selInfo").hidden = !s.selection;
   if (s.selection) $("#selLabel").textContent = "Playing only " + s.selection.count + " photos: " + (s.selection.label || "a selection");
   const n = (x) => x.toLocaleString();
@@ -1051,7 +1125,7 @@ function renderVecNotice(x) {
   const nf = (v) => Number(v || 0).toLocaleString();
   const h = x && x.helper;
   const running = h && h.state === "running";
-  const n = x ? Math.max(x.unsearchable, (x.people && x.people.todo) || 0) : 0;
+  const n = x ? Math.max(x.unsearchable, (x.people && x.people.todo) || 0, x.map_missing || 0) : 0;
   const show = !!(x && x.has_vectors && h && h.here && (running || n > 0));
   for (const box of vecNotices) {
     box.hidden = !show;
@@ -1061,7 +1135,7 @@ function renderVecNotice(x) {
     if (running) {
       msg = (h.message || "Adding photos") + (h.total ? ": " + nf(h.done) + " of " + nf(h.total) : "") + "…";
     } else {
-      msg = nf(n) + (n === 1 ? " new photo hasn't" : " new photos haven't") + " been processed on your PC yet: Search, People and Varied shuffle skip "
+      msg = nf(n) + (n === 1 ? " new photo hasn't" : " new photos haven't") + " been processed on your PC yet: Search, People, the Map and Varied shuffle skip "
         + (n === 1 ? "it" : "them") + " for now.";
       if (x.fingerprinting) msg += " The frame is still reading some of them.";
       if (h.online) canRun = !h.requested;
@@ -1240,18 +1314,23 @@ function fmtMB(mb) { return mb == null ? "—" : mb >= 1024 ? (mb / 1024).toFixe
 const nf = (n) => (n == null ? "—" : Number(n).toLocaleString());
 
 function showView() {
-  const v = { "#stats": "stats", "#health": "health", "#search": "search", "#people": "people" }[location.hash] || "frame";
+  const v = { "#stats": "stats", "#health": "health", "#search": "search", "#people": "people", "#map": "map" }[location.hash] || "frame";
   state.view = v;
   $("#viewFrame").hidden = v !== "frame";
   $("#viewStats").hidden = v !== "stats";
   $("#viewHealth").hidden = v !== "health";
   $("#viewSearch").hidden = v !== "search";
   $("#viewPeople").hidden = v !== "people";
+  $("#viewMap").hidden = v !== "map";
+  document.body.style.overflow = v === "map" ? "hidden" : "";
   document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.view === v));
+  const on = document.querySelector(".tabs a.on");      // keep the current tab visible in a scrolled tab row
+  if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (v === "stats") loadStats().catch((e) => toast(e.message, true));
   if (v === "health") loadHealth().catch((e) => toast(e.message, true));
   if (v === "search") enterSearch();
   if (v === "people") enterPeople();
+  if (v === "map") enterMap();
 }
 window.addEventListener("hashchange", showView);
 
@@ -1512,6 +1591,16 @@ $("#playResults").onclick = async () => {
     : (s.kind === "text" ? "“" + s.label + "”" : "like " + s.label) + (mfActive(ss.mf) ? " · " + mfLabel(ss.mf) : "");
   await act(() => api("PUT", "/api/playlist", { names, label }), "Playing " + names.length + " photos on the TV");
   setTimeout(pollStatus, 400);
+};
+$("#mapResults").onclick = async () => {
+  const s = state.search;
+  if (!s) return;
+  try {
+    let names;
+    if (s.kind === "filter") names = (await api("GET", "/api/photos?limit=1&names=1&filter=" + ss.filter + (ss.person ? "&person=" + enc(ss.person) : "") + mfQuery(ss.mf || {}))).names;
+    else names = (await searchPage(0, Number($("#playCount").value) || 250)).photos.map((p) => p.name);
+    mapHighlight(names, s.kind === "filter" ? s.label : s.kind === "text" ? "“" + s.label + "”" : "like " + s.label);
+  } catch (e) { toast(e.message, true); }
 };
 $("#selClear").onclick = async () => {
   await act(() => api("DELETE", "/api/playlist"), "Back to all photos");
@@ -1903,6 +1992,423 @@ const searchFilters = filterPanel($("#sfPanel"), $("#sfBtn"), ss.mf, () => {
   if (!$("#sq").value.trim() && (!state.search || state.search.kind === "filter")) runTextSearch();
   else if (state.search) loadSearch(true).catch((e) => toast(e.message, true));
 }, null);
+
+// ---------- Map: every photo placed by similarity, in 2D or 3D ----------
+// Layout from the PC (t-SNE of the image vectors); small pictures from the frame's atlas
+// pages (64 px, 256 per 1024 px page). Drawn with WebGL (three.js): one point cloud per
+// atlas page, a shader cuts each photo's square out of its page. The map fills the page
+// under the tabs; close up, real thumbnails are laid over the 2D map.
+const MAP = { data: null, three: null, mode: "2d", sel: -1, hl: null, loaded: false, loading: false, size: 1, pages: 0 };
+try {
+  MAP.mode = localStorage.getItem("pf-map-mode") === "3d" ? "3d" : "2d";
+  MAP.size = Math.min(6, Math.max(0.3, Number(localStorage.getItem("pf-map-size")) || 1));
+} catch (e) {}
+const MAP_SCALE = 100;            // layout -1..1 -> world -100..100
+const SPRITE = 1.6;               // base picture size in world units (times the size slider)
+const spriteSize = () => SPRITE * MAP.size;
+
+const MAP_VS = `
+attribute float aCell; attribute float aState;
+uniform float uSize; uniform float uPx; uniform float uPersp; uniform float uRatio;
+varying vec2 vCell; varying float vState;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float px = uPersp > 0.5 ? uSize * uPx / -mv.z : uSize * uPx;
+  gl_PointSize = clamp(px * (aState > 1.5 ? 1.6 : 1.0), 1.5, 400.0) * uRatio;
+  vCell = vec2(mod(aCell, 16.0), floor(aCell / 16.0));
+  vState = aState;
+}`;
+const MAP_FS = `
+uniform sampler2D uTex; uniform float uTextured;
+varying vec2 vCell; varying float vState;
+void main() {
+  vec3 c = vec3(0.42, 0.39, 0.36);
+  if (uTextured > 0.5) {
+    vec2 uv = (vCell + gl_PointCoord) / 16.0;
+    c = texture2D(uTex, vec2(uv.x, 1.0 - uv.y)).rgb;
+  }
+  if (vState < 0.5) c *= 0.18;               // dimmed: not in the highlight
+  vec2 d = abs(gl_PointCoord - 0.5);
+  if (vState > 1.5 && max(d.x, d.y) > 0.44) c = vec3(0.91, 0.6, 0.23);   // selected / on TV: orange frame
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+// the map fills the window below the tabs
+function mapPlace() {
+  const tabs = document.querySelector(".tabs");
+  const top = tabs ? Math.max(0, tabs.getBoundingClientRect().bottom) : 0;
+  document.documentElement.style.setProperty("--maptop", top + "px");
+}
+window.addEventListener("resize", () => { if (state.view === "map") mapPlace(); });
+
+async function enterMap() {
+  mapPlace();
+  window.scrollTo(0, 0);
+  mapPlace();
+  if (MAP.loaded) { mapResize(); mapPollProgress(); return; }
+  if (MAP.loading) return;
+  MAP.loading = true;
+  mapStatus("Loading the map…");
+  try {
+    const [T, ctrl, res] = await Promise.all([
+      import("three"),
+      import("three/addons/controls/OrbitControls.js"),
+      api("GET", "/api/map"),
+    ]);
+    MAP.data = res;
+    if (!res.ready) {
+      mapStatus("No map yet. On your PC, press Add them now (or run tools/embed): it lays out the map.");
+      MAP.loading = false;
+      return;
+    }
+    mapSetup(T, ctrl.OrbitControls);
+    MAP.loaded = true;
+    mapPollProgress();
+  } catch (e) {
+    mapStatus("Could not load the map: " + e.message);
+  }
+  MAP.loading = false;
+}
+function mapStatus(text) { $("#mapStatus").textContent = text; }
+
+function mapSetup(T, OrbitControls) {
+  const box = $("#mapBox");
+  const renderer = new T.WebGLRenderer({ antialias: false });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setClearColor(0x111111);
+  box.prepend(renderer.domElement);
+  const scene = new T.Scene();
+  const lines = new T.LineSegments(new T.BufferGeometry(), new T.LineBasicMaterial({ color: 0xe8a55a }));
+  scene.add(lines);
+  const ortho = new T.OrthographicCamera(-120, 120, 120, -120, -1000, 1000);
+  ortho.position.set(0, 0, 500);
+  const persp = new T.PerspectiveCamera(50, 1, 0.5, 3000);
+  persp.position.set(0, 0, 260);
+  const controls = new OrbitControls(ortho, renderer.domElement);
+  MAP.three = { T, renderer, scene, clouds: [], lines, ortho, persp, controls, raycaster: new T.Raycaster(), OrbitControls, loader: new T.TextureLoader() };
+  mapBuildClouds();
+  mapApplyMode();
+  new ResizeObserver(mapResize).observe(box);
+  mapResize();
+  const cv = renderer.domElement;
+  let downAt = null;
+  cv.addEventListener("pointerdown", (e) => (downAt = [e.clientX, e.clientY]));
+  cv.addEventListener("pointerup", (e) => {
+    if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6) mapSelect(mapPick(e));
+    downAt = null;
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (e.buttons) return;
+    const i = mapPick(e), tip = $("#mapTip");
+    tip.hidden = i < 0;
+    if (i >= 0) {
+      tip.textContent = MAP.data.names[i];
+      const r = box.getBoundingClientRect();
+      tip.style.left = e.clientX - r.left + 12 + "px";
+      tip.style.top = e.clientY - r.top + 12 + "px";
+    }
+  });
+  cv.addEventListener("pointerleave", () => ($("#mapTip").hidden = true));
+}
+
+// (re)make the point clouds from MAP.data: one per atlas page, plus one for photos
+// whose small picture isn't made yet
+function mapBuildClouds() {
+  const t = MAP.three, d = MAP.data, T = t.T;
+  for (const pts of t.clouds) {
+    t.scene.remove(pts);
+    pts.geometry.dispose();
+    if (pts.material.uniforms.uTex.value) pts.material.uniforms.uTex.value.dispose();
+    pts.material.dispose();
+  }
+  t.clouds = [];
+  const groups = {};
+  for (let i = 0; i < d.names.length; i++) {
+    const s = d.slot[i], g = s < 0 ? -1 : Math.floor(s / 256);
+    (groups[g] = groups[g] || []).push(i);
+  }
+  for (const [g, idx] of Object.entries(groups)) {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.BufferAttribute(new Float32Array(idx.length * 3), 3));
+    geo.setAttribute("aCell", new T.BufferAttribute(Float32Array.from(idx, (i) => Math.max(0, d.slot[i]) % 256), 1));
+    geo.setAttribute("aState", new T.BufferAttribute(new Float32Array(idx.length).fill(1), 1));
+    const mat = new T.ShaderMaterial({
+      vertexShader: MAP_VS, fragmentShader: MAP_FS,
+      uniforms: { uTex: { value: null }, uTextured: { value: 0 }, uSize: { value: spriteSize() }, uPx: { value: 1 },
+                  uPersp: { value: MAP.mode === "3d" ? 1 : 0 }, uRatio: { value: t.renderer.getPixelRatio() } },
+    });
+    if (g >= 0 && d.atlas.pages[g]) {
+      t.loader.load(withToken(d.atlas.pages[g]), (tex) => {
+        tex.generateMipmaps = false; tex.minFilter = T.LinearFilter; tex.magFilter = T.LinearFilter;
+        mat.uniforms.uTex.value = tex; mat.uniforms.uTextured.value = 1; mapRender();
+      });
+    }
+    const pts = new T.Points(geo, mat);
+    pts.frustumCulled = false;
+    pts.userData.idx = idx;
+    t.scene.add(pts);
+    t.clouds.push(pts);
+  }
+  MAP.pages = d.atlas.pages.length;
+}
+
+function mapPositions() {
+  const t = MAP.three, d = MAP.data, three = MAP.mode === "3d";
+  for (const pts of t.clouds) {
+    const pos = pts.geometry.attributes.position.array;
+    pts.userData.idx.forEach((i, j) => {
+      if (three) { pos[3 * j] = d.xyz[3 * i] * MAP_SCALE; pos[3 * j + 1] = d.xyz[3 * i + 1] * MAP_SCALE; pos[3 * j + 2] = d.xyz[3 * i + 2] * MAP_SCALE; }
+      else { pos[3 * j] = d.xy[2 * i] * MAP_SCALE; pos[3 * j + 1] = d.xy[2 * i + 1] * MAP_SCALE; pos[3 * j + 2] = 0; }
+    });
+    pts.geometry.attributes.position.needsUpdate = true;
+    pts.geometry.computeBoundingSphere();
+    pts.material.uniforms.uPersp.value = three ? 1 : 0;
+  }
+}
+
+function mapApplyMode() {
+  const t = MAP.three, three = MAP.mode === "3d";
+  mapPositions();
+  t.controls.dispose();
+  const cam = three ? t.persp : t.ortho;
+  const c = new t.OrbitControls(cam, t.renderer.domElement);
+  if (three) {
+    c.mouseButtons = { LEFT: t.T.MOUSE.ROTATE, MIDDLE: t.T.MOUSE.DOLLY, RIGHT: t.T.MOUSE.PAN };
+    c.touches = { ONE: t.T.TOUCH.ROTATE, TWO: t.T.TOUCH.DOLLY_PAN };
+  } else {
+    c.enableRotate = false;
+    c.screenSpacePanning = true;
+    c.mouseButtons = { LEFT: t.T.MOUSE.PAN, MIDDLE: t.T.MOUSE.DOLLY, RIGHT: t.T.MOUSE.PAN };
+    c.touches = { ONE: t.T.TOUCH.PAN, TWO: t.T.TOUCH.DOLLY_PAN };
+    c.minZoom = 0.4; c.maxZoom = 80;
+  }
+  c.zoomSpeed = 1.2;
+  c.addEventListener("change", mapRender);
+  t.controls = c;
+  t.cam = cam;
+  $("#mapModes").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === MAP.mode));
+  $("#mapHelp").textContent = three ? "drag to turn · right-drag to move · scroll or pinch to zoom" : "drag to move · scroll or pinch to zoom";
+  if (MAP.sel >= 0) mapSelect(MAP.sel);
+  mapStates();
+  mapRender();
+}
+
+function mapResize() {
+  const t = MAP.three;
+  if (!t) return;
+  const box = $("#mapBox"), w = box.clientWidth, h = box.clientHeight;
+  if (!w || !h) return;
+  t.renderer.setSize(w, h);
+  const a = w / h;
+  t.ortho.left = -120 * a; t.ortho.right = 120 * a; t.ortho.top = 120; t.ortho.bottom = -120;
+  t.ortho.updateProjectionMatrix();
+  t.persp.aspect = a; t.persp.updateProjectionMatrix();
+  mapRender();
+}
+
+let mapFrame = 0;
+function mapRender() {
+  if (mapFrame) return;
+  mapFrame = requestAnimationFrame(() => {
+    mapFrame = 0;
+    const t = MAP.three;
+    if (!t || state.view !== "map") return;
+    const h = t.renderer.domElement.clientHeight || 1;
+    const px = MAP.mode === "3d"
+      ? h / 2 / Math.tan((t.persp.fov * Math.PI) / 360)                     // scaled by 1/depth in the shader
+      : (h / (t.ortho.top - t.ortho.bottom)) * t.ortho.zoom;              // pixels per world unit
+    for (const pts of t.clouds) { pts.material.uniforms.uPx.value = px; pts.material.uniforms.uSize.value = spriteSize(); }
+    t.renderer.render(t.scene, t.cam);
+    mapOverlay(px);
+  });
+}
+
+// close up in 2D: real thumbnails over the small pictures in view
+function mapOverlay(px) {
+  const layer = $("#mapHd"), t = MAP.three, d = MAP.data;
+  const size = spriteSize() * px;
+  if (MAP.mode !== "2d" || size < 70) { layer.replaceChildren(); return; }
+  const c = t.ortho, z = c.zoom;
+  const x0 = c.position.x + c.left / z, x1 = c.position.x + c.right / z, y0 = c.position.y + c.bottom / z, y1 = c.position.y + c.top / z;
+  const vis = [];
+  const pad = spriteSize() / 2;
+  for (let i = 0; i < d.names.length && vis.length < 150; i++) {
+    const x = d.xy[2 * i] * MAP_SCALE, y = d.xy[2 * i + 1] * MAP_SCALE;
+    if (x > x0 - pad && x < x1 + pad && y > y0 - pad && y < y1 + pad) vis.push(i);
+  }
+  if (vis.length >= 150) { layer.replaceChildren(); return; }
+  const w = layer.clientWidth, h = layer.clientHeight;
+  const have = new Map([...layer.children].map((im) => [im.dataset.i, im]));
+  const keep = new Set();
+  for (const i of vis) {
+    let im = have.get(String(i));
+    if (!im) {
+      im = el("img", { alt: "", src: withToken("/api/photos/" + enc(d.names[i]) + "/thumb") });
+      im.dataset.i = i;
+      layer.append(im);
+    }
+    keep.add(im);
+    const sx = ((d.xy[2 * i] * MAP_SCALE - x0) / (x1 - x0)) * w, sy = ((y1 - d.xy[2 * i + 1] * MAP_SCALE) / (y1 - y0)) * h;
+    Object.assign(im.style, { left: sx - size / 2 + "px", top: sy - size / 2 + "px", width: size + "px", height: size + "px",
+      opacity: MAP.hl && !MAP.hl.has(i) ? ".18" : "1", outline: i === MAP.sel || i === MAP.tv ? "3px solid #e8a55a" : "none" });
+  }
+  for (const im of [...layer.children]) if (!keep.has(im)) im.remove();
+}
+
+function mapPick(e) {
+  const t = MAP.three;
+  if (!t) return -1;
+  const r = t.renderer.domElement.getBoundingClientRect();
+  const v = new t.T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  t.raycaster.setFromCamera(v, t.cam);
+  t.raycaster.params.Points.threshold = spriteSize() * 0.6;
+  let best = null;
+  for (const pts of t.clouds) {
+    for (const hit of t.raycaster.intersectObject(pts)) {
+      if (!best || hit.distanceToRay < best.d || (MAP.mode === "3d" && hit.distance < best.dist - 1))
+        best = { i: pts.userData.idx[hit.index], d: hit.distanceToRay, dist: hit.distance };
+    }
+  }
+  return best ? best.i : -1;
+}
+
+function mapPos(i) {
+  const d = MAP.data;
+  return MAP.mode === "3d"
+    ? [d.xyz[3 * i] * MAP_SCALE, d.xyz[3 * i + 1] * MAP_SCALE, d.xyz[3 * i + 2] * MAP_SCALE]
+    : [d.xy[2 * i] * MAP_SCALE, d.xy[2 * i + 1] * MAP_SCALE, 0];
+}
+
+// select a photo: orange frame, lines to its nearest neighbours, and the info card
+function mapSelect(i) {
+  const t = MAP.three, d = MAP.data;
+  MAP.sel = i;
+  $("#mapCard").hidden = i < 0;
+  const seg = [];
+  if (i >= 0) {
+    const p = mapPos(i);
+    for (let j = 0; j < d.k; j++) {
+      const nb = d.knn[d.k * i + j];
+      if (nb >= 0) seg.push(...p, ...mapPos(nb));
+    }
+    $("#mapCardImg").src = withToken("/api/photos/" + enc(d.names[i]) + "/thumb");
+    $("#mapCardName").textContent = d.names[i];
+  }
+  t.lines.geometry.dispose();
+  t.lines.geometry = new t.T.BufferGeometry();
+  t.lines.geometry.setAttribute("position", new t.T.BufferAttribute(new Float32Array(seg), 3));
+  mapStates();
+  mapRender();
+}
+
+// per photo: 0 = dimmed (outside a highlight), 1 = normal, 2 = selected or on the TV
+function mapStates() {
+  const t = MAP.three, d = MAP.data;
+  if (!t) return;
+  const tv = state.status && state.status.current ? d.names.indexOf(state.status.current) : -1;
+  MAP.tv = tv;
+  for (const pts of t.clouds) {
+    const a = pts.geometry.attributes.aState.array;
+    pts.userData.idx.forEach((i, j) => { a[j] = i === MAP.sel || i === tv ? 2 : MAP.hl && !MAP.hl.has(i) ? 0 : 1; });
+    pts.geometry.attributes.aState.needsUpdate = true;
+  }
+  $("#mapHl").hidden = !MAP.hl;
+  if (MAP.hl) $("#mapHlText").textContent = "Highlighting " + nf(MAP.hl.size) + (MAP.hlLabel ? ": " + MAP.hlLabel : "");
+}
+
+// fly the camera to a photo
+function mapFocus(i) {
+  const t = MAP.three;
+  if (!t || i < 0) return;
+  const [x, y, z] = mapPos(i);
+  if (MAP.mode === "2d") {
+    t.ortho.position.set(x, y, 500); t.controls.target.set(x, y, 0);
+    t.ortho.zoom = Math.max(t.ortho.zoom, 8); t.ortho.updateProjectionMatrix();
+  } else {
+    const dir = t.persp.position.clone().sub(t.controls.target).normalize().multiplyScalar(40);
+    t.controls.target.set(x, y, z); t.persp.position.set(x + dir.x, y + dir.y, z + dir.z);
+  }
+  t.controls.update();
+  mapSelect(i);
+}
+
+// from the Search tab: "Show on map"
+async function mapHighlight(names, label) {
+  location.hash = "#map";
+  await enterMap();
+  if (!MAP.data || !MAP.data.ready) return;
+  const want = new Set(names), hl = new Set();
+  MAP.data.names.forEach((n, i) => { if (want.has(n)) hl.add(i); });
+  MAP.hl = hl; MAP.hlLabel = label;
+  mapStates();
+  mapRender();
+}
+
+// while the frame is still making the small pictures: show progress, load new pages
+let mapProgressTimer = 0;
+async function mapPollProgress() {
+  clearTimeout(mapProgressTimer);
+  if (state.view !== "map" || !MAP.data) return;
+  let p;
+  try { p = await api("GET", "/api/map/progress"); } catch (e) { p = null; }
+  const n = MAP.data.count, missing = MAP.data.missing;
+  let text = nf(n) + " photos" + (missing ? " · " + nf(missing) + " not on the map yet" : "");
+  if (p && (p.building || p.made < p.photos)) {
+    text += " · small pictures: " + nf(p.made) + " of " + nf(p.photos) + (p.building ? " (being made on the frame)" : "");
+    mapProgressTimer = setTimeout(mapPollProgress, 10000);
+  }
+  mapStatus(text);
+  if (p && MAP.three && p.pages > MAP.pages) {          // new pages are ready: fetch them
+    try {
+      MAP.data = await api("GET", "/api/map");
+      mapBuildClouds(); mapPositions(); mapStates(); mapRender();
+    } catch (e) { /* try again next time */ }
+  }
+}
+
+$("#mapModes").onclick = (e) => {
+  const v = e.target.closest("button") && e.target.closest("button").dataset.v;
+  if (!v || v === MAP.mode) return;
+  MAP.mode = v;
+  try { localStorage.setItem("pf-map-mode", v); } catch (er) {}
+  if (MAP.three) mapApplyMode();
+};
+// picture size: a log scale from 0.3x to 6x
+$("#mapSize").value = Math.log2(MAP.size);
+$("#mapSize").oninput = () => {
+  MAP.size = Math.pow(2, Number($("#mapSize").value));
+  try { localStorage.setItem("pf-map-size", String(MAP.size)); } catch (e) {}
+  mapRender();
+};
+$("#mapTv").onclick = () => { if (MAP.three) { mapStates(); MAP.tv >= 0 ? mapFocus(MAP.tv) : toast("The TV's photo isn't on the map", true); } };
+$("#mapHlClear").onclick = () => { MAP.hl = null; mapStates(); mapRender(); };
+$("#mapFull").onclick = () => {
+  const v = $("#viewMap");
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (v.requestFullscreen) v.requestFullscreen().catch((e) => toast(e.message, true));
+};
+document.addEventListener("fullscreenchange", () => { mapPlace(); setTimeout(mapResize, 50); });
+$("#mapCardOpen").onclick = async () => {
+  if (MAP.sel < 0) return;
+  try { openPhoto(await api("GET", "/api/photos/" + enc(MAP.data.names[MAP.sel]))); } catch (e) { toast(e.message, true); }
+};
+$("#mapCardTv").onclick = async () => {
+  if (MAP.sel < 0) return;
+  await act(() => api("POST", "/api/photos/" + enc(MAP.data.names[MAP.sel]) + "/show"), "Showing on TV");
+  setTimeout(() => { pollStatus(); mapStates(); mapRender(); }, 600);
+};
+$("#mapCardNext").onclick = () => {   // hop to the nearest neighbour not visited yet
+  const d = MAP.data;
+  MAP.trail = MAP.trail || new Set();
+  MAP.trail.add(MAP.sel);
+  for (let j = 0; j < d.k; j++) {
+    const nb = d.knn[d.k * MAP.sel + j];
+    if (nb >= 0 && !MAP.trail.has(nb)) return mapFocus(nb);
+  }
+  toast("All its neighbours were visited already");
+};
+$("#mapCardClose").onclick = () => mapSelect(-1);
 
 // ---------- statistics ----------
 const st = { sort: "most", q: "", rows: [], total: 0, loading: false };

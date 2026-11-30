@@ -1,3 +1,3 @@
 """Lightweight photo frame for Raspberry Pi: fullscreen slideshow + REST API + web GUI."""
 
-__version__ = "1.6.1"
+__version__ = "1.7.1"

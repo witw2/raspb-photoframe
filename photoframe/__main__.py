@@ -17,6 +17,7 @@ from .server import App, Server
 from .settings import Settings
 from .meta import Meta
 from .people import People
+from .photomap import PhotoMap
 from .stats import Stats
 from .vectors import Vectors
 
@@ -88,11 +89,12 @@ def main():
     vectors = Vectors(library, data)
     people = People(library, vectors, data)
     meta = Meta(library, vectors, data)
+    photomap = PhotoMap(library, vectors, renderer, data)
     player = Player(library, settings, renderer, display, web_url, stats, vectors)
     health = Health(library, renderer, display, data)
     try:
         app = App(library, settings, renderer, player, args.token, args.max_upload_mb, args.allow,
-                  stats=stats, health=health, vectors=vectors, people=people, meta=meta)
+                  stats=stats, health=health, vectors=vectors, people=people, meta=meta, photomap=photomap)
     except ValueError as e:
         ap.error("bad --allow network: %s" % e)
     server = Server((args.host, args.port), app)
@@ -110,6 +112,7 @@ def main():
     renderer.start()
     vectors.start()
     meta.start()
+    photomap.start()
 
     stop = threading.Event()
     if args.rescan > 0:

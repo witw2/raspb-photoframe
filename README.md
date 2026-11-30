@@ -77,6 +77,13 @@ cache are kept.
   groups of the same person, remove a wrong face, ignore strangers, and **Play on TV** one
   person's photos. The photo dialog says who is in a photo, and Search can be limited to one
   person. See [People](#people).
+- **Map** tab: every photo on one zoomable map where similar photos sit together, filling the
+  whole page below the tabs (⛶ for full screen), as a flat 2D map or a 3D cloud. **Size**
+  scales the pictures from tiny dots to big tiles. While the frame is still making the small
+  pictures, the bottom line counts them and new ones appear as they're ready. Tap a photo for lines to its 6 nearest neighbours,
+  **Next neighbour →** to hop along them, **Open** or **Show on TV**. Zoom in and real
+  thumbnails appear. **Find the TV's photo** jumps to what's on the TV, and **Show on map** on
+  the Search tab highlights search results. See [Map](#map).
 - **New photos not processed yet**: on the PC that runs the helper, a notice on the Frame and
   Search tabs says how many new photos haven't been processed for Search and People yet, with
   an **Add them now** button. Other devices don't show it (see [Smart search](#smart-search)).
@@ -184,6 +191,25 @@ is split so the Pi never runs a neural network:
 
 Only faces that are large enough are used (about 40 px or more at 1080p), so tiny faces in
 crowds are skipped. Measured on 300 photos from a family library: 454 faces in 15 groups.
+
+## Map
+
+The map places all photos so that similar ones are close together, computed from the same
+vectors as search. Again the work is split:
+
+1. **Your PC** (the same **Add them now**) downloads the vectors from the frame (~9 MB) and
+   lays them out with t-SNE, in 2D and in 3D, on the GPU: about a second each for 10,000
+   photos. It also stores every photo's 6 nearest neighbours. New photos are placed next to
+   their nearest neighbours, so the map doesn't reshuffle; it's laid out again from scratch
+   when more than 10% are new, or with `embed.py --map-rebuild`.
+2. **The Pi** stores the layout (~1 MB) and makes "atlas" pages: a 64×64 picture of every
+   photo, 256 per 1024×1024 JPEG, from the existing thumbnails. That's a one-time background
+   job at the lowest priority, then a moment per new photo. Measured: 10,818 pictures in ~7
+   minutes on a Pi Zero (CPU ~90% busy meanwhile, 48–49 °C), 43 pages of ~300 KB (~13 MB).
+3. **Your browser** downloads the layout and the atlas pages once (they're cached), and draws
+   everything with WebGL (three.js, loaded from a CDN). Zooming, rotating and panning don't
+   involve the Pi at all. Only when you zoom far into the 2D map does it load the real
+   thumbnails of the few photos on screen.
 
 ## Dates, cameras and time of day
 

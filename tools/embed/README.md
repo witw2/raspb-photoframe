@@ -54,6 +54,14 @@ The face fingerprints stay on this PC in `.cache/faces.npz`. The frame gets only
 is, its group and a small face picture. `--faces-only` runs just this part, and `--no-faces`
 skips it.
 
+## Map
+
+After vectors and faces, the same run lays out the frame's **Map**: t-SNE in 2D and 3D on the
+GPU, plus each photo's 6 nearest neighbours, written in PyTorch (`mapper.py`), with no extra
+packages. New photos are placed next to their nearest neighbours; `--map-rebuild` lays out
+everything again, `--map-only` runs just this step, and `--no-map` skips it. The last layout
+is kept in `.cache/map.npz`.
+
 ## One-click updates: the helper
 
 Leave the helper running and you never have to type the command again. It waits quietly

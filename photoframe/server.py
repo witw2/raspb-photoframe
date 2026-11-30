@@ -52,7 +52,7 @@ def is_local_client(addr, extra_networks):
 
 class App:
     def __init__(self, library, settings, renderer, player, token="", max_upload_mb=60,
-                 allow="", stats=None, health=None, vectors=None, people=None, meta=None):
+                 allow="", stats=None, health=None, vectors=None, people=None, meta=None, photomap=None):
         self.library = library
         self.settings = settings
         self.renderer = renderer
@@ -62,6 +62,7 @@ class App:
         self.vectors = vectors
         self.people = people
         self.meta = meta
+        self.photomap = photomap
         self.token = token
         self.max_upload = max_upload_mb * 1024 * 1024
         self.extra_networks = parse_networks(allow)  # None = allow everyone
@@ -260,6 +261,8 @@ class Handler(BaseHTTPRequestHandler):
             st["search"] = app.vectors.summary(self._client_ip()) if app.vectors else None
             if st["search"] is not None and app.people:
                 st["search"]["people"] = app.people.summary()
+            if st["search"] is not None and app.photomap:
+                st["search"]["map_missing"] = app.photomap.missing()
             st["current_thumb"] = None
             if st["current"]:
                 try:
@@ -314,6 +317,42 @@ class Handler(BaseHTTPRequestHandler):
                 app.player.flush_stats()
                 app.stats.reset()
                 return self._json({"ok": True, "since": app.stats.since})
+
+        if r and r[0] == "map":
+            pm = app.photomap
+            if not pm:
+                raise PhotoError(404, "The map is not available")
+            if r == ["map"] and method == "GET":
+                body = pm.response()
+                self.send_response(200)
+                self._cors()
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(body)
+                return
+            if r == ["map", "layout"] and method == "PUT":
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > 64 * 1024 * 1024:
+                    raise PhotoError(413, "Too much at once")
+                try:
+                    body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+                except ValueError:
+                    raise PhotoError(400, "Body must be valid JSON")
+                return self._json({"points": pm.put_layout(body if isinstance(body, dict) else {})})
+            if r == ["map", "progress"] and method == "GET":
+                return self._json(pm.progress())
+            if r == ["map", "layout"] and method == "GET":   # what the PC placed last time
+                return self._json({"order": pm.layout_order()})
+            if len(r) == 3 and r[1] == "atlas" and method == "GET" and r[2].endswith(".jpg"):
+                try:
+                    page = int(r[2][:-4])
+                except ValueError:
+                    raise PhotoError(404, "No such atlas page")
+                return self._send_file(pm.atlas_path(page), "image/jpeg", "public, max-age=31536000, immutable")
+            raise PhotoError(404 if method == "GET" else 405, "No route for %s /api/%s" % (method, "/".join(r)))
 
         if r == ["meta"] and method == "GET":
             if not app.meta:
@@ -468,6 +507,8 @@ class Handler(BaseHTTPRequestHandler):
         if r == ["vectors", "run"] and method == "POST":
             vec.request_run()
             return self._json({"ok": True})
+        if r == ["vectors", "file"] and method == "GET":   # all vectors, for the PC's map layout
+            return self._send_file(vec.vec_path, "application/octet-stream", "no-cache")
         if r == ["vectors", "missing"] and method == "GET":
             return self._json({"missing": vec.missing(self._int_param("limit", 1000, 1, 10 ** 6)),
                                "status": vec.status()})
