@@ -11,14 +11,19 @@ from .library import PhotoError
 log = logging.getLogger(__name__)
 
 
+VARIED_CANDIDATES = 64   # varied shuffle: how many of the round's remaining photos to consider
+VARIED_RECENT = 12       # ...and how many recently shown photos they must not resemble
+
+
 class Player:
-    def __init__(self, library, settings, renderer, display, web_url, stats=None):
+    def __init__(self, library, settings, renderer, display, web_url, stats=None, vectors=None):
         self.lib = library
         self.settings = settings
         self.renderer = renderer
         self.display = display
         self.web_url = web_url
         self.stats = stats
+        self.vectors = vectors
         self._cond = threading.Condition()
         self._cmds = []
         self.current = None
@@ -30,6 +35,9 @@ class Player:
         self._pos = 0               # index of the current photo in the playlist
         self._placeholder = False
         self._selection = None      # temporary playlist: {"label": str, "names": [...]}
+        self._recent = deque(maxlen=VARIED_RECENT)  # last photos shown, oldest first
+        self._varied_next = None    # varied shuffle's choice for the next photo
+        self.varied_ms = deque(maxlen=50)  # how long recent varied picks took
         library.add_listener(lambda: self.command("refresh"))
         library.add_rename_listener(self._on_rename)
         settings.add_listener(self._on_settings)
@@ -40,6 +48,9 @@ class Player:
             self.current = new
         self._history = deque((new if n == old else n for n in self._history), maxlen=100)
         self._deck = [new if n == old else n for n in self._deck]
+        self._recent = deque((new if n == old else n for n in self._recent), maxlen=VARIED_RECENT)
+        if self._varied_next == old:
+            self._varied_next = new
         sel = self._selection
         if sel and old in sel["names"]:
             self._selection = dict(sel, names=[new if n == old else n for n in sel["names"]])
@@ -85,8 +96,10 @@ class Player:
             self.command("redraw")
         if keys & {"interval", "paused"}:
             self.command("retime")
-        if "shuffle" in keys:
+        if keys & {"shuffle", "varied"}:
             self._deck = []
+            self._varied_next = None
+            self.command("prefetch")   # get the right next photo ready (on the player thread)
 
     def status(self):
         s = self.settings.get()
@@ -102,6 +115,9 @@ class Player:
             "paused": s["paused"],
             "interval": s["interval"],
             "shuffle": s["shuffle"],
+            "varied": s["varied"],
+            "order": "varied" if s["varied"] else "shuffle" if s["shuffle"] else "in_order",
+            "varied_pick_ms": round(sum(self.varied_ms) / len(self.varied_ms), 1) if self.varied_ms else None,
             "position": playlist.index(self.current) + 1 if self.current in playlist else None,
             "playlist_count": len(playlist),
             "photo_count": len(self.lib.names()),
@@ -136,12 +152,40 @@ class Player:
         playlist = self._playlist()
         if not playlist:
             return None
-        if self.settings.get()["shuffle"]:
+        s = self.settings.get()
+        if s["varied"]:
+            self._ensure_deck(playlist)
+            name = self._varied_next if self._varied_next in self._deck else self._pick_varied()
+            if consume:
+                self._deck.remove(name)
+                self._varied_next = None
+            else:
+                self._varied_next = name
+            return name
+        if s["shuffle"]:
             self._ensure_deck(playlist)
             return self._deck.pop(0) if consume else self._deck[0]
         if self.current in playlist:
             return playlist[(playlist.index(self.current) + 1) % len(playlist)]
         return playlist[self._pos % len(playlist)]
+
+    def _pick_varied(self):
+        """From the next photos of the shuffled round, the one least like what was just shown.
+
+        Every photo is still shown once per round; only the order within the round changes.
+        """
+        candidates = self._deck[:VARIED_CANDIDATES]
+        name = None
+        if self.vectors is not None and len(candidates) > 1:
+            t = time.monotonic()
+            try:
+                name = self.vectors.pick_varied(candidates, list(self._recent))
+            except Exception:
+                log.exception("varied shuffle failed; using plain shuffle for this photo")
+            ms = (time.monotonic() - t) * 1000
+            self.varied_ms.append(ms)
+            log.debug("varied pick %s in %.0f ms", name, ms)
+        return name if name in candidates else candidates[0]
 
     def _previous(self):
         while self._history:
@@ -183,6 +227,10 @@ class Player:
                         action = ("next", None)
                 elif c == "redraw" and action is None:
                     action = ("redraw", None)
+                elif c == "prefetch" and self.current:
+                    nxt = self._upcoming(consume=False)
+                    if nxt and nxt != self.current:
+                        self.renderer.prefetch(nxt)
 
             s = self.settings.get()
             now = time.monotonic()
@@ -236,6 +284,10 @@ class Player:
             self._history.append(self.current)
         if kind == "show" and name in self._deck:
             self._deck.remove(name)
+        if name == self._varied_next and kind != "redraw":
+            self._varied_next = None
+        if kind != "redraw" and (not self._recent or self._recent[-1] != name):
+            self._recent.append(name)
 
         transition = "none" if kind == "redraw" else s["transition"]
         self.display.show(frame, transition, s["fade_ms"])

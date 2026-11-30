@@ -21,6 +21,7 @@ import hashlib
 import json
 import logging
 import os
+import random
 import struct
 import threading
 import time
@@ -32,6 +33,8 @@ log = logging.getLogger(__name__)
 ID_BYTES = 20
 CHUNK_ROWS = 2048          # rows converted to float at once while searching
 MAX_DIM = 4096
+HELPER_ONLINE_S = 75       # the PC helper counts as running if it checked in this recently
+VARIED_RECENT_WEIGHT = 0.04  # varied shuffle: each step further back counts 4% less
 
 
 def record_size(dim):
@@ -68,6 +71,12 @@ class Vectors:
         self._body = bytearray()       # all records, back to back
         self._rows = {}                # sha1 bytes -> row index
         self._matrix = None            # numpy view, rebuilt when the store changes
+        self._ver = 0                  # bumped whenever vectors or fingerprints change
+        self._name_rows_key = None
+        self._name_rows_val = {}
+        # the PC helper (tools/embed/embed.py --helper) checks in here
+        self.helper = {"ip": None, "seen": 0.0, "state": "offline", "done": 0, "total": 0, "message": ""}
+        self._run_request = threading.Event()
         self._load()
 
         library.add_listener(self._wake.set)
@@ -98,6 +107,7 @@ class Vectors:
         self._rows = {bytes(self._body[i * rs:i * rs + ID_BYTES]): i
                       for i in range(len(self._body) // rs)}
         self._matrix = None
+        self._ver += 1
 
     def _save(self):
         tmp = self.vec_path + ".tmp"
@@ -139,6 +149,7 @@ class Vectors:
                     replaced += 1
             self._prune_locked()
             self._matrix = None
+            self._ver += 1
             self._save()
         return added, replaced
 
@@ -148,6 +159,7 @@ class Vectors:
             self._body = bytearray()
             self._rows = {}
             self._matrix = None
+            self._ver += 1
             try:
                 os.remove(self.vec_path)
             except FileNotFoundError:
@@ -189,6 +201,7 @@ class Vectors:
 
     def _save_hashes(self):
         with self.lock:
+            self._ver += 1
             data = dict(self._hashes)
         try:
             save_json(self.hash_path, data)
@@ -248,6 +261,167 @@ class Vectors:
             log.info("Fingerprinted %d photos", done)
 
     # ---- queries -------------------------------------------------------
+    def _name_rows(self):
+        """{name: row} for current photos that have a vector. Cached until something changes.
+        Call with the lock held."""
+        key = (self.lib.version, self._ver)
+        if key != self._name_rows_key:
+            rows, hashes = self._rows, self._hashes
+            out = {}
+            for n in self.lib.names():
+                h = hashes.get(n)
+                if h:
+                    r = rows.get(bytes.fromhex(h[2]))
+                    if r is not None:
+                        out[n] = r
+            self._name_rows_key, self._name_rows_val = key, out
+        return self._name_rows_val
+
+    def summary(self, client_ip=None):
+        """Small, cheap summary for /api/status (polled every few seconds by the GUI)."""
+        with self.lock:
+            searchable = len(self._name_rows()) if self._rows else 0
+        photos = len(self.lib.names())
+        h = self.helper
+        online = time.time() - h["seen"] < HELPER_ONLINE_S
+        return {
+            "photos": photos,
+            "searchable": searchable,
+            "unsearchable": photos - searchable if self._rows else photos,
+            "has_vectors": bool(self._rows),
+            "fingerprinting": self.hashing,
+            "helper": {
+                "online": online,
+                "here": bool(client_ip and client_ip == h["ip"]),
+                "state": h["state"] if online else "offline",
+                "done": h["done"], "total": h["total"], "message": h["message"],
+                "requested": self._run_request.is_set(),
+            },
+        }
+
+    # ---- PC helper -----------------------------------------------------
+    def helper_checkin(self, ip, info, wait):
+        """The PC helper reports its state; long-polls up to `wait` s for a run request."""
+        h = self.helper
+        h["ip"], h["seen"] = ip, time.time()
+        for k in ("state", "message"):
+            if isinstance(info.get(k), str):
+                h[k] = info[k][:300]
+        for k in ("done", "total"):
+            if isinstance(info.get(k), int) and not isinstance(info.get(k), bool):
+                h[k] = info[k]
+        if h["state"] == "idle" and wait > 0:
+            self._run_request.wait(wait)
+            h["seen"] = time.time()
+        if self._run_request.is_set() and h["state"] == "idle":
+            self._run_request.clear()
+            return True
+        return False
+
+    def request_run(self):
+        if time.time() - self.helper["seen"] >= HELPER_ONLINE_S:
+            raise PhotoError(409, "The helper on your PC isn't running (tools/embed: frame-helper)")
+        self._run_request.set()
+
+    # ---- varied shuffle ------------------------------------------------
+    def pick_varied(self, candidates, recent):
+        """The candidate least like the recently shown photos (None = no opinion).
+
+        Each candidate is scored by its highest similarity to any of the recent photos
+        (newer ones weigh more); the lowest score wins.
+        """
+        np = _numpy()
+        if np is None or not candidates:
+            return None
+        with self.lock:
+            if not self._rows:
+                return None
+            m = self._get_matrix(np)
+            rows = self._name_rows()
+            r_idx = [rows[n] for n in recent if n in rows]          # oldest ... newest
+            c_rows = [(n, rows.get(n)) for n in candidates]
+        if not r_idx:
+            return None
+        known = [(n, r) for n, r in c_rows if r is not None]
+        if not known:
+            return None
+
+        def vecs(idx):
+            sel = m[np.asarray(idx, dtype=np.int64)]
+            return sel["v"].astype(np.float32) * sel["s"][:, None]
+
+        sims = vecs([r for _, r in known]) @ vecs(r_idx).T          # candidates x recent
+        ages = np.arange(len(r_idx) - 1, -1, -1, dtype=np.float32)  # newest has age 0
+        weights = np.clip(1.0 - VARIED_RECENT_WEIGHT * ages, 0.2, 1.0)
+        score = (sims * weights).max(axis=1)
+        best = int(np.argmin(score))
+        if len(known) < len(c_rows):
+            # photos without a vector yet count as "average": pick one now and then
+            unknown = [n for n, r in c_rows if r is None]
+            share = len(unknown) / len(c_rows)
+            if random.random() < share * 0.5:
+                return random.choice(unknown)
+        return known[best][0]
+
+    def compare_orders(self, count, candidates, recent, shown=()):
+        """For the "Varied shuffle check": a plain-shuffle sample, a varied-shuffle sample
+        (same algorithm and settings as the player) and what was really shown, each with
+        every photo's similarity to the previous one and to the closest of the recent ones."""
+        np = _numpy()
+        if np is None:
+            raise PhotoError(503, "Needs numpy on the Pi (sudo apt install python3-numpy)")
+        with self.lock:
+            if not self._rows:
+                raise PhotoError(409, "No image vectors yet. Run tools/embed on your PC first.")
+            m = self._get_matrix(np)
+            rows = dict(self._name_rows())
+        pool = [n for n in self.lib.names(enabled_only=True) if n in rows]
+        if len(pool) < 3:
+            raise PhotoError(409, "Not enough photos with vectors")
+        count = min(count, len(pool))
+
+        plain = random.sample(pool, count)
+        deck = random.sample(pool, min(len(pool), count * candidates))
+        varied = [deck.pop(0)]
+        while len(varied) < count and deck:
+            cand = deck[:candidates]
+            pick = self.pick_varied(cand, varied[-recent:]) or cand[0]
+            deck.remove(pick)
+            varied.append(pick)
+
+        def describe(seq):
+            seq = [n for n in seq if n in rows]
+            if not seq:
+                return {"photos": [], "avg_prev": None, "avg_closest": None}
+            idx = np.asarray([rows[n] for n in seq], dtype=np.int64)
+            sel = m[idx]
+            v = sel["v"].astype(np.float32) * sel["s"][:, None]
+            sims = v @ v.T
+            out = []
+            for i, n in enumerate(seq):
+                prev = float(sims[i, i - 1]) if i else None
+                lo = max(0, i - recent)
+                closest = float(sims[i, lo:i].max()) if i else None
+                out.append({"name": n, "prev": None if prev is None else round(prev, 3),
+                            "closest": None if closest is None else round(closest, 3)})
+            ps = [o["prev"] for o in out if o["prev"] is not None]
+            cs = [o["closest"] for o in out if o["closest"] is not None]
+            return {"photos": out,
+                    "avg_prev": round(sum(ps) / len(ps), 3) if ps else None,
+                    "avg_closest": round(sum(cs) / len(cs), 3) if cs else None}
+
+        # typical similarity of two random photos from this library, for scale
+        a = np.asarray(random.sample(range(len(pool)), min(200, len(pool))), dtype=np.int64)
+        sel = m[np.asarray([rows[pool[i]] for i in a], dtype=np.int64)]
+        v = sel["v"].astype(np.float32) * sel["s"][:, None]
+        pair = (v @ v.T)[np.triu_indices(len(a), 1)]
+        return {"plain": describe(plain), "varied": describe(varied),
+                "shown": describe([n for n in shown if n in rows][-count:]),
+                "typical_pair": round(float(pair.mean()), 3),
+                # "similar" = more alike than 9 in 10 random pairs from this library
+                "similar_cut": round(float(np.percentile(pair, 90)), 3),
+                "candidates": candidates, "recent": recent}
+
     def status(self):
         names = self.lib.names()
         with self.lock:
@@ -318,17 +492,10 @@ class Vectors:
             if len(vector) != self.dim:
                 raise PhotoError(400, "Vector must have %d numbers, got %d" % (self.dim, len(vector)))
             m = self._get_matrix(np)
-            rows = self._rows
-            hashes = self._hashes
+            rows = self._name_rows()
             if names is None:
                 names = self.lib.names()
-            picked = []
-            for n in names:
-                h = hashes.get(n)
-                if h:
-                    r = rows.get(bytes.fromhex(h[2]))
-                    if r is not None:
-                        picked.append((n, r))
+            picked = [(n, rows[n]) for n in names if n in rows]
         if not picked:
             return []
         q = np.asarray(vector, dtype=np.float32)

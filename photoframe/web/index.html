@@ -146,10 +146,19 @@ a.btn { color: var(--text); text-decoration: none; }
 .btn.on { background: var(--text); color: var(--bg); border-color: var(--text); }
 .resultbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -4px 0 12px; font-size: 14px; }
 .resultbar b { font-weight: 650; }
+.resultbar .src { display: flex; align-items: center; gap: 10px; border: 0; padding: 0; background: none; color: inherit; text-align: left; }
+.resultbar .src img { height: 72px; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 8px;
+  border: 2px solid var(--accent); display: block; }
 .resultbar select { width: auto; padding: 6px 8px; }
 .selinfo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; padding: 8px 10px;
   border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .selinfo span { flex: 1; min-width: 160px; }
+.vecnotice { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; padding: 10px 12px;
+  margin: 16px 0 0; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.vecnotice span { flex: 1; min-width: 200px; }
+.vecnotice .bar { flex-basis: 100%; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.vecnotice .bar > div { height: 100%; background: var(--accent); transition: width .4s; }
 .more { display: flex; justify-content: center; padding: 18px 0; min-height: 40px; }
 @media (max-width: 720px) { .toolbar .search { flex: 1; width: auto; min-width: 0; } }
 
@@ -237,6 +246,35 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
 .strip button { border: 0; padding: 0; background: none; text-align: left; color: inherit; }
 .strip img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; background: var(--panel-2); }
 .strip span { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+#order { align-self: flex-start; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px 10px; }
+.pcard { border: 0; background: none; padding: 0; color: inherit; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; min-width: 0; }
+.pcard img, .pcard .noface { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; background: var(--panel-2); display: block; }
+.pcard b { font-weight: 600; font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcard span { font-size: 12px; color: var(--muted); }
+.pcard.off img { opacity: .45; }
+.pcard:hover img { outline: 2px solid var(--accent); outline-offset: 2px; }
+.person-head { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 14px 0; }
+.person-head img { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; }
+.person-head .info { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 8px; }
+.person-head .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.person-head input.text { flex: 1; min-width: 160px; font-size: 18px; font-weight: 600; }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+.face { position: relative; }
+.face img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; display: block; background: var(--panel-2); cursor: pointer; }
+.face .x { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0;
+  background: rgba(0,0,0,.65); color: #fff; font-size: 17px; line-height: 1; padding: 0; cursor: pointer; }
+.face .x:hover { background: var(--danger); }
+.vrow { margin-top: 14px; }
+.vrow .vhead { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 14px; margin-bottom: 6px; }
+.vrow .vhead b { font-weight: 650; }
+.vseq { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.vseq button { flex: 0 0 76px; border: 0; padding: 0; background: none; color: inherit; text-align: center; }
+.vseq img { width: 76px; height: 76px; object-fit: cover; border-radius: 8px; display: block; background: var(--panel-2);
+  outline: 2px solid transparent; outline-offset: -2px; }
+.vseq .hot img { outline-color: var(--accent); }
+.vseq span { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; font-variant-numeric: tabular-nums; }
+.vseq .hot span { color: var(--text); font-weight: 650; }
 
 /* ---- Per-photo statistics list ---- */
 .srows { display: grid; gap: 2px; }
@@ -281,6 +319,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
   <nav class="tabs" aria-label="Sections">
     <a href="#" data-view="frame">Frame</a>
     <a href="#search" data-view="search">Search</a>
+    <a href="#people" data-view="people">People</a>
     <a href="#stats" data-view="stats">Statistics</a>
     <a href="#health" data-view="health">Health</a>
   </nav>
@@ -308,7 +347,13 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
         <span>Time per photo</span>
         <div class="row" id="intervals"></div>
       </div>
-      <label class="switch"><input type="checkbox" id="shuffle"> Shuffle</label>
+      <div class="field"><span>Order</span>
+        <div class="seg" id="order">
+          <button type="button" data-v="in_order">In order</button>
+          <button type="button" data-v="shuffle">Shuffle</button>
+          <button type="button" data-v="varied" title="Shuffle that keeps similar photos apart">Varied</button>
+        </div>
+      </div>
       <div class="selinfo" id="selInfo" hidden><span id="selLabel"></span>
         <button class="btn" id="selClear" type="button">Back to all photos</button></div>
     </div>
@@ -320,6 +365,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
     <div class="uploads" id="uploads"></div>
   </section>
 
+  <div class="vecnotice" id="vecNotice" hidden><span></span><button class="btn primary" type="button" hidden>Add them now</button><div class="bar" hidden><div></div></div></div>
   <div class="toolbar" id="toolbar">
     <h2>Library</h2><span class="count" id="count"></span>
     <div class="spacer"></div>
@@ -349,6 +395,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
     <div class="toolbar" style="margin-top:4px">
       <input class="text search" id="sq" type="search" placeholder="Describe a photo, then Enter" autocomplete="off" enterkeyhint="search">
       <button class="btn primary" id="sGo" type="button">Search</button>
+      <select class="text filter" id="srPerson" aria-label="Person" hidden></select>
       <select class="text filter" id="srFilter" aria-label="Show">
         <option value="all">All photos</option>
         <option value="enabled">In slideshow</option>
@@ -358,6 +405,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
     <p class="hint" id="sHint">Describe what is in a photo, in any language: “pies na śniegu”, “zachód słońca nad morzem”,
       “kids at the beach”. Or tap any photo and choose <b>More like this</b>.</p>
     <p class="hint" id="sNote" hidden></p>
+    <div class="vecnotice" id="vecNotice2" hidden><span></span><button class="btn primary" type="button" hidden>Add them now</button><div class="bar" hidden><div></div></div></div>
     <p class="hint" id="modelHint" hidden></p>
     <div class="resultbar" id="resultBar" hidden>
       <span id="resultText"></span>
@@ -373,6 +421,40 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
     <div class="more" id="smore"><button class="btn" id="sMoreBtn" type="button" hidden>Load more</button></div>
   </div>
 
+  <!-- ===================== People ===================== -->
+  <div id="viewPeople" hidden>
+    <div id="peopleList">
+      <p class="hint" id="pplNote" hidden style="margin-top:12px"></p>
+      <div class="section-title">People <span class="sub" id="pplCount"></span></div>
+      <div class="pgrid" id="pplNamed"></div>
+      <div id="pplUnnamedTitle">
+        <div class="section-title">Not named yet <span class="sub">biggest groups first · tap a face to name it, or to say it's the same person as someone named</span></div>
+      </div>
+      <div class="pgrid" id="pplUnnamed"></div>
+      <p style="margin-top:20px"><label class="switch"><input type="checkbox" id="pplShowIgnored"> Show ignored groups</label></p>
+    </div>
+    <div id="personView" hidden>
+      <button class="btn" id="pvBack" type="button" style="margin-top:12px">← All people</button>
+      <div class="person-head">
+        <img id="pvCover" alt="">
+        <div class="info">
+          <div class="row"><input class="text" id="pvName" autocomplete="off" maxlength="80"><button class="btn primary" id="pvSave" type="button">Save</button></div>
+          <div class="muted" id="pvMeta"></div>
+          <div class="row">
+            <button class="btn primary" id="pvPlay" type="button">Play on TV</button>
+            <select class="text" id="pvMergeInto" style="width:auto" aria-label="Merge with"></select>
+            <button class="btn" id="pvMerge" type="button">Merge</button>
+            <button class="btn" id="pvIgnore" type="button"></button>
+          </div>
+        </div>
+      </div>
+      <div class="seg" id="pvModes"><button type="button" data-v="photos" id="pvPhotosBtn">Photos</button><button type="button" data-v="faces" id="pvFacesBtn">Faces</button></div>
+      <p class="hint" id="pvHint" style="margin-top:10px"></p>
+      <div class="grid" id="pvGrid"></div>
+      <div class="more"><button class="btn" id="pvMore" type="button" hidden>Load more</button></div>
+    </div>
+  </div>
+
   <!-- ===================== Statistics ===================== -->
   <div id="viewStats" hidden>
     <div class="tiles" id="statTiles"></div>
@@ -385,6 +467,15 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
 
     <div class="section-title">Recently shown</div>
     <div class="strip" id="recentStrip"></div>
+
+    <div class="section-title">Varied shuffle check <span class="sub">a real sample from your library</span></div>
+    <div class="panel">
+      <p class="muted" style="margin:0 0 10px;font-size:14px">What would plain Shuffle and Varied shuffle play next? Each takes 16 photos
+        from your library with the same rules the TV uses. The number under a photo says how similar it is to the photo before it,
+        and similar neighbours are outlined. Every run is a new random sample.</p>
+      <button class="btn" id="vcheckBtn" type="button">Run the check</button>
+      <div id="vcheckOut"></div>
+    </div>
 
     <div class="section-title">All photos <span class="sub" id="srowCount"></span></div>
     <div class="toolbar" style="margin-top:0">
@@ -425,6 +516,7 @@ details.table-view td, details.table-view th { padding: 3px 14px 3px 0; text-ali
     <div class="dlg-head"><h3>Photo</h3><button class="x" value="close" aria-label="Close">×</button></div>
     <div class="preview"><img id="pImg" alt=""></div>
     <div class="meta" id="pMeta"></div>
+    <div class="meta" id="pPeople" hidden></div>
     <label class="field"><span>File name</span>
       <div class="row" style="flex-wrap:nowrap"><input class="text" id="pName" autocomplete="off"><button class="btn" type="button" id="pRename" hidden>Rename</button></div>
     </label>
@@ -554,7 +646,9 @@ function renderNow() {
   $("#playBtn").innerHTML = s.paused ? ICON_PLAY : ICON_PAUSE;
   $("#playBtn").title = s.paused ? "Resume slideshow" : "Pause slideshow";
   document.querySelectorAll(".ctl:not(.big)").forEach((b) => (b.disabled = !s.playlist_count));
-  $("#shuffle").checked = s.shuffle;
+  const order = s.order || (s.shuffle ? "shuffle" : "in_order");
+  $("#order").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === order));
+  renderVecNotice(s.search);
   $("#selInfo").hidden = !s.selection;
   if (s.selection) $("#selLabel").textContent = "Playing only " + s.selection.count + " photos: " + (s.selection.label || "a selection");
   const n = (x) => x.toLocaleString();
@@ -818,6 +912,7 @@ function openPhoto(p) {
   $("#pImg").src = withToken(p.thumb);
   $("#pName").value = p.name;
   $("#pRename").hidden = true;
+  showPhotoPeople(p);
   $("#pMeta").textContent = "#" + p.position + " of " + libCount() + " · " + fmtBytes(p.size) + " · added " + new Date(p.added * 1000).toLocaleDateString()
     + " · shown " + (p.shown || 0) + "×" + (p.last_shown ? ", last " + fmtAgo(p.last_shown) : "");
   $("#pToggle").textContent = p.enabled ? "Hide from slideshow" : "Include in slideshow";
@@ -851,7 +946,7 @@ $("#screen").onclick = async () => {
   if (!name) return;
   try { openPhoto(await api("GET", "/api/photos/" + enc(name))); } catch (e) { toast(e.message, true); }
 };
-$("#pSimilar").onclick = () => showSimilar(state.dlgName);
+$("#pSimilar").onclick = () => showSimilar(state.dlgName, state.dlgPhoto && state.dlgPhoto.thumb);
 $("#pToggle").onclick = async () => {
   const p = state.dlgPhoto;
   await act(() => api("PATCH", "/api/photos/" + enc(p.name), { enabled: !p.enabled }), p.enabled ? "Hidden from slideshow" : "Included in slideshow");
@@ -900,10 +995,58 @@ $("#sFade").onchange = () => saveSetting({ fade_ms: Number($("#sFade").value) })
 
 // ---------- controls ----------
 document.querySelectorAll("[data-ctl]").forEach((b) => (b.onclick = () => control(b.dataset.ctl)));
-$("#shuffle").onchange = async (e) => {
-  await act(() => api("PATCH", "/api/settings", { shuffle: e.target.checked }), e.target.checked ? "Shuffle on" : "Shuffle off");
+const ORDERS = {
+  in_order: [{ shuffle: false, varied: false }, "Photos play in library order"],
+  shuffle: [{ shuffle: true, varied: false }, "Shuffle on"],
+  varied: [{ shuffle: true, varied: true }, "Varied shuffle on: similar photos are kept apart"],
+};
+$("#order").onclick = async (e) => {
+  const v = e.target.closest("button") && e.target.closest("button").dataset.v;
+  if (!v) return;
+  const sx = state.status && state.status.search;
+  let msg = ORDERS[v][1];
+  if (v === "varied" && sx && !sx.has_vectors) msg = "Varied shuffle needs photo vectors (Search tab); until then it works like Shuffle";
+  await act(() => api("PATCH", "/api/settings", ORDERS[v][0]), msg);
   pollStatus();
 };
+
+// ---------- photos without vectors ----------
+// Shown on the Frame and Search tabs, only in browsers on the PC that runs the helper
+// (tools/embed/embed.py --helper): the frame compares the browser's address with the
+// address the helper checks in from. Other devices never see it.
+const vecNotices = [$("#vecNotice"), $("#vecNotice2")];
+function renderVecNotice(x) {
+  const nf = (v) => Number(v || 0).toLocaleString();
+  const h = x && x.helper;
+  const running = h && h.state === "running";
+  const n = x ? Math.max(x.unsearchable, (x.people && x.people.todo) || 0) : 0;
+  const show = !!(x && x.has_vectors && h && h.here && (running || n > 0));
+  for (const box of vecNotices) {
+    box.hidden = !show;
+    if (!show) continue;
+    const text = box.querySelector("span"), btn = box.querySelector("button"), bar = box.querySelector(".bar");
+    let msg, canRun = false;
+    if (running) {
+      msg = (h.message || "Adding photos") + (h.total ? ": " + nf(h.done) + " of " + nf(h.total) : "") + "…";
+    } else {
+      msg = nf(n) + (n === 1 ? " new photo hasn't" : " new photos haven't") + " been processed on your PC yet: Search, People and Varied shuffle skip "
+        + (n === 1 ? "it" : "them") + " for now.";
+      if (x.fingerprinting) msg += " The frame is still reading some of them.";
+      if (h.online) canRun = !h.requested;
+      else msg += " The helper on this PC isn't running: start tools\embed\frame-helper.cmd.";
+      if (h.requested) msg += " Starting on your PC…";
+      if (h.message && h.message.startsWith("Failed")) msg += " Last try: " + h.message;
+    }
+    text.textContent = msg;
+    btn.hidden = !canRun;
+    bar.hidden = !(running && h.total);
+    if (running && h.total) bar.firstElementChild.style.width = Math.round((100 * h.done) / h.total) + "%";
+  }
+}
+vecNotices.forEach((box) => (box.querySelector("button").onclick = async () => {
+  await act(() => api("POST", "/api/vectors/run"), "Starting on your PC…");
+  pollStatus();
+}));
 document.addEventListener("keydown", (e) => {
   if (e.target.closest("input, textarea, select, dialog[open]")) return;
   if (e.key === "ArrowRight") control("next");
@@ -1059,16 +1202,18 @@ function fmtMB(mb) { return mb == null ? "—" : mb >= 1024 ? (mb / 1024).toFixe
 const nf = (n) => (n == null ? "—" : Number(n).toLocaleString());
 
 function showView() {
-  const v = { "#stats": "stats", "#health": "health", "#search": "search" }[location.hash] || "frame";
+  const v = { "#stats": "stats", "#health": "health", "#search": "search", "#people": "people" }[location.hash] || "frame";
   state.view = v;
   $("#viewFrame").hidden = v !== "frame";
   $("#viewStats").hidden = v !== "stats";
   $("#viewHealth").hidden = v !== "health";
   $("#viewSearch").hidden = v !== "search";
+  $("#viewPeople").hidden = v !== "people";
   document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.view === v));
   if (v === "stats") loadStats().catch((e) => toast(e.message, true));
   if (v === "health") loadHealth().catch((e) => toast(e.message, true));
   if (v === "search") enterSearch();
+  if (v === "people") enterPeople();
 }
 window.addEventListener("hashchange", showView);
 
@@ -1162,7 +1307,6 @@ async function checkVectors() {
   if (!v) msg = "Can't reach the frame.";
   else if (!v.search_available) msg = "Smart search needs numpy on the frame: sudo apt install python3-numpy, then restart the slideshow.";
   else if (!v.vectors) msg = "No photo vectors on the frame yet. Run tools/embed on your PC first (see README).";
-  else if (v.missing > 0) msg = nf(v.missing) + " newer photos have no vector yet and won't show up here until you run tools/embed again.";
   $("#sNote").textContent = msg;
   $("#sNote").hidden = !msg;
   return v && v.search_available && v.vectors > 0;
@@ -1171,8 +1315,9 @@ async function checkVectors() {
 function searchPage(offset, limit) {
   const s = state.search;
   if (s.kind === "similar")
-    return api("GET", "/api/photos/" + enc(s.name) + "/similar?offset=" + offset + "&limit=" + limit + "&filter=" + ss.filter);
-  return api("POST", "/api/search", { vector: s.vector, model: MODEL_ID, offset, limit, filter: ss.filter });
+    return api("GET", "/api/photos/" + enc(s.name) + "/similar?offset=" + offset + "&limit=" + limit + "&filter=" + ss.filter
+      + (ss.person ? "&person=" + enc(ss.person) : ""));
+  return api("POST", "/api/search", { vector: s.vector, model: MODEL_ID, offset, limit, filter: ss.filter, person: ss.person || "" });
 }
 async function loadSearch(reset) {
   if (!state.search || ss.loading) return;
@@ -1231,6 +1376,16 @@ async function startSearch(s) {
 function renderResultBar() {
   const s = state.search;
   if (!s) return;
+  if (s.kind === "similar" && s.thumb) {
+    // a preview of the photo the results are compared with
+    const src = el("button", { type: "button", className: "src", title: "Photo options" },
+      el("img", { alt: s.label, src: withToken(s.thumb) }),
+      el("span", {}, "Photos most like ", el("b", { textContent: s.label }), el("br"),
+        ss.total.toLocaleString() + " photos, best first"));
+    src.onclick = async () => { try { openPhoto(await api("GET", "/api/photos/" + enc(s.name))); } catch (e) { toast(e.message, true); } };
+    $("#resultText").replaceChildren(src);
+    return;
+  }
   $("#resultText").replaceChildren(
     s.kind === "text" ? "Best matches for " : "Photos most like ",
     el("b", { textContent: s.label }),
@@ -1247,11 +1402,11 @@ function clearSearch() {
   $("#sMoreBtn").hidden = true;
 }
 // "More like this" from the photo dialog, wherever it was opened
-function showSimilar(name) {
+function showSimilar(name, thumb) {
   $("#photoDlg").close();
   if (location.hash !== "#search") location.hash = "#search";
   $("#sq").value = "";
-  startSearch({ kind: "similar", name, label: name });
+  startSearch({ kind: "similar", name, label: name, thumb });
   window.scrollTo({ top: 0 });
 }
 
@@ -1270,6 +1425,7 @@ async function runTextSearch() {
 $("#sq").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); runTextSearch(); } });
 $("#sq").addEventListener("input", () => { if (!$("#sq").value.trim() && state.search && state.search.kind === "text") clearSearch(); });
 $("#sGo").onclick = runTextSearch;
+$("#srPerson").onchange = () => { ss.person = $("#srPerson").value; if (state.search) loadSearch(true).catch((e) => toast(e.message, true)); };
 $("#srFilter").onchange = () => { ss.filter = $("#srFilter").value; if (state.search) loadSearch(true).catch((e) => toast(e.message, true)); };
 $("#clearResults").onclick = clearSearch;
 $("#playResults").onclick = async () => {
@@ -1289,9 +1445,219 @@ $("#selClear").onclick = async () => {
   setTimeout(pollStatus, 400);
 };
 // opening the tab: check the frame, and start loading the model while the user types
+async function loadPersonFilter() {
+  try {
+    const named = (await api("GET", "/api/people")).people.filter((p) => p.name);
+    const sel = $("#srPerson");
+    sel.replaceChildren(el("option", { value: "", textContent: "Anyone" }), ...named.map((p) => el("option", { value: p.id, textContent: p.name })));
+    sel.value = ss.person || "";
+    sel.hidden = !named.length;
+  } catch (e) { /* people not available */ }
+}
 async function enterSearch() {
+  loadPersonFilter();
   if (await checkVectors()) loadEncoder().catch((e) => toast(e.message, true));
   if (!state.search) $("#sq").focus();
+}
+
+// ---------- varied shuffle check ----------
+const pct = (x) => (x == null ? "—" : Math.round(x * 100) + "%");
+async function runVariedCheck() {
+  const btn = $("#vcheckBtn");
+  btn.disabled = true; btn.textContent = "Checking…";
+  try {
+    const d = await api("GET", "/api/varied/check?count=16");
+    // "similar" = clearly above what two random photos from this library score
+    const hot = d.similar_cut != null ? d.similar_cut : Math.min(0.9, Math.max(0.6, d.typical_pair + 0.25));
+    const row = (title, part, note) => {
+      const seq = el("div", { className: "vseq" }, ...part.photos.map((p) => {
+        const b = el("button", { type: "button", title: p.name, className: p.prev != null && p.prev >= hot ? "hot" : "" },
+          el("img", { loading: "lazy", alt: p.name, src: p.thumb ? withToken(p.thumb) : "" }),
+          el("span", { textContent: p.prev == null ? "start" : pct(p.prev) }));
+        b.onclick = async () => { try { openPhoto(await api("GET", "/api/photos/" + enc(p.name))); } catch (e) { toast(e.message, true); } };
+        return b;
+      }));
+      const similar = part.photos.filter((p) => p.prev != null && p.prev >= hot).length;
+      return el("div", { className: "vrow" },
+        el("div", { className: "vhead" }, el("b", { textContent: title }),
+          el("span", { className: "muted", textContent: part.photos.length
+            ? "average similarity to the previous photo " + pct(part.avg_prev) + " · similar neighbours: " + similar
+              + " · closest of the " + d.recent + " before: " + pct(part.avg_closest) + " on average"
+            : note })),
+        part.photos.length ? seq : null);
+    };
+    $("#vcheckOut").replaceChildren(
+      el("p", { className: "muted", style: "font-size:13px;margin:12px 0 0",
+        textContent: "For scale: two random photos from your library are " + pct(d.typical_pair) + " similar on average. Outlined = "
+          + pct(hot) + " or more, i.e. more alike than 9 in 10 random pairs. Varied picks each photo from the next " + d.candidates + " of the round, the one least like the last "
+          + d.recent + " shown." }),
+      row("Plain shuffle", d.plain),
+      row("Varied shuffle", d.varied),
+      row("Shown on the TV recently", d.shown, "Nothing shown yet."));
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false; btn.textContent = "Run again";
+}
+$("#vcheckBtn").onclick = runVariedCheck;
+
+// ---------- People ----------
+// Faces are found and grouped on the PC (tools/embed); here you name the groups,
+// merge groups of the same person, remove wrong faces, and play someone's photos.
+const pp = { list: [], person: null, mode: "photos", items: [], total: 0, loading: false };
+
+async function loadPeople() {
+  const showIgnored = $("#pplShowIgnored").checked;
+  const d = await api("GET", "/api/people" + (showIgnored ? "?ignored=1" : ""));
+  pp.list = d.people;
+  const named = d.people.filter((p) => p.name), unnamed = d.people.filter((p) => !p.name);
+  const card = (p) => {
+    const b = el("button", { type: "button", className: "pcard" + (p.ignored ? " off" : ""), title: p.name || "Not named yet" },
+      p.cover ? el("img", { loading: "lazy", alt: "", src: withToken(p.cover) }) : el("span", { className: "noface" }),
+      el("b", { textContent: p.name || "Who is this?" }),
+      el("span", { textContent: p.photos.toLocaleString() + (p.photos === 1 ? " photo" : " photos") + (p.ignored ? " · ignored" : "") }));
+    b.onclick = () => openPerson(p.id);
+    return b;
+  };
+  $("#pplNamed").replaceChildren(...(named.length ? named.map(card)
+    : [el("p", { className: "muted", textContent: "Nobody named yet. Tap a face below and type a name." })]));
+  $("#pplUnnamed").replaceChildren(...unnamed.slice(0, 120).map(card));
+  $("#pplUnnamedTitle").hidden = !unnamed.length;
+  $("#pplCount").textContent = named.length ? named.length + " named" : "";
+  const s = d.summary;
+  let note = "";
+  if (!s.faces) note = "No faces yet. On your PC, run tools/embed (or press Add them now when it appears): it finds the faces and groups them by person.";
+  else if (s.todo) note = s.todo.toLocaleString() + " newer photos haven't been checked for faces yet.";
+  $("#pplNote").textContent = note;
+  $("#pplNote").hidden = !note;
+}
+$("#pplShowIgnored").onchange = () => loadPeople().catch((e) => toast(e.message, true));
+
+async function openPerson(pid) {
+  if (location.hash !== "#people") location.hash = "#people";
+  const p = await api("GET", "/api/people/" + enc(pid));
+  pp.person = p;
+  $("#peopleList").hidden = true;
+  $("#personView").hidden = false;
+  window.scrollTo({ top: 0 });
+  renderPersonHead();
+  const merge = $("#pvMergeInto");
+  merge.replaceChildren(el("option", { value: "", textContent: "Same person as…" }),
+    ...pp.list.filter((x) => x.id !== p.id && x.name).map((x) => el("option", { value: x.id, textContent: x.name + " (" + x.photos + ")" })));
+  setPersonMode("photos");
+}
+function renderPersonHead() {
+  const p = pp.person;
+  $("#pvCover").src = p.cover ? withToken(p.cover) : "";
+  $("#pvCover").hidden = !p.cover;
+  $("#pvName").value = p.name || "";
+  $("#pvName").placeholder = p.name ? "" : "Who is this? Type a name";
+  $("#pvMeta").textContent = p.photos.toLocaleString() + " photos · " + p.faces.toLocaleString() + " faces" + (p.ignored ? " · ignored" : "");
+  $("#pvIgnore").textContent = p.ignored ? "Not ignored" : "Ignore (not family)";
+  $("#pvFacesBtn").textContent = "Faces (" + p.faces.toLocaleString() + ")";
+  $("#pvPhotosBtn").textContent = "Photos (" + p.photos.toLocaleString() + ")";
+}
+function closePerson() {
+  pp.person = null;
+  $("#personView").hidden = true;
+  $("#peopleList").hidden = false;
+  loadPeople().catch((e) => toast(e.message, true));
+}
+$("#pvBack").onclick = closePerson;
+
+function setPersonMode(mode) {
+  pp.mode = mode; pp.items = []; pp.total = 0;
+  $("#pvModes").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === mode));
+  $("#pvGrid").replaceChildren();
+  $("#pvGrid").className = mode === "photos" ? "grid" : "fgrid";
+  $("#pvHint").textContent = mode === "photos" ? "Tap a photo for options."
+    : "The clearest faces come first. Tap ✕ on any face that isn't " + (pp.person.name || "this person") + ": it leaves the group and won't be put back.";
+  loadPersonItems(true).catch((e) => toast(e.message, true));
+}
+$("#pvModes").onclick = (e) => { const v = e.target.closest("button") && e.target.closest("button").dataset.v; if (v) setPersonMode(v); };
+
+async function loadPersonItems(reset) {
+  if (!pp.person || pp.loading) return;
+  pp.loading = true;
+  const pid = pp.person.id, mode = pp.mode;
+  try {
+    const offset = reset ? 0 : pp.items.length;
+    const d = await api("GET", "/api/people/" + enc(pid) + "/" + mode + "?offset=" + offset + "&limit=" + (mode === "photos" ? PAGE : 120));
+    if (!pp.person || pp.person.id !== pid || pp.mode !== mode) return;
+    const items = mode === "photos" ? d.photos : d.faces;
+    pp.total = d.total;
+    pp.items = reset ? items : pp.items.concat(items);
+    $("#pvGrid").append(...items.map(mode === "photos" ? makeSearchCard : makeFaceTile));
+    $("#pvMore").hidden = pp.items.length >= pp.total;
+  } finally { pp.loading = false; }
+}
+$("#pvMore").onclick = () => loadPersonItems(false).catch((e) => toast(e.message, true));
+$("#pvGrid").addEventListener("click", (e) => {
+  if (pp.mode !== "photos") return;
+  const card = e.target.closest(".card");
+  if (card) openPhoto(pp.items.find((p) => p.name === card.dataset.name));
+});
+function makeFaceTile(f) {
+  const x = el("button", { type: "button", className: "x", title: "Not this person", textContent: "×" });
+  const t = el("div", { className: "face" }, el("img", { loading: "lazy", alt: "", src: f.crop ? withToken(f.crop) : "" }), x);
+  x.onclick = async () => {
+    await act(() => api("DELETE", "/api/people/faces/" + enc(f.id)));
+    t.remove();
+    pp.person = await api("GET", "/api/people/" + enc(pp.person.id));
+    renderPersonHead();
+  };
+  const img = t.querySelector("img");
+  img.title = "Open the photo";
+  img.onclick = async () => { if (f.photo) try { openPhoto(await api("GET", "/api/photos/" + enc(f.photo))); } catch (e) { toast(e.message, true); } };
+  return t;
+}
+
+async function savePersonName() {
+  const name = $("#pvName").value.trim();
+  if ((pp.person.name || "") === name) return;
+  pp.person = await act(() => api("PATCH", "/api/people/" + enc(pp.person.id), { name: name || null }), name ? "Saved: " + name : "Name removed") || pp.person;
+  renderPersonHead();
+}
+$("#pvSave").onclick = savePersonName;
+$("#pvName").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); savePersonName(); } };
+$("#pvIgnore").onclick = async () => {
+  pp.person = await act(() => api("PATCH", "/api/people/" + enc(pp.person.id), { ignored: !pp.person.ignored }),
+    pp.person.ignored ? "Shown again" : "Ignored: hidden from People") || pp.person;
+  renderPersonHead();
+};
+$("#pvMerge").onclick = async () => {
+  const into = $("#pvMergeInto").value;
+  if (!into) return toast("Pick who this is from the list first", true);
+  const target = pp.list.find((x) => x.id === into);
+  const r = await act(() => api("POST", "/api/people/" + enc(pp.person.id) + "/merge", { into }), "Merged into " + (target ? target.name : "that person"));
+  if (r) openPerson(r.id);
+};
+$("#pvPlay").onclick = async () => {
+  const d = await api("GET", "/api/people/" + enc(pp.person.id) + "/photos?limit=1&names=1");
+  const label = pp.person.name || "one person";
+  await act(() => api("PUT", "/api/playlist", { names: d.names, label }), "Playing " + d.names.length + " photos of " + label);
+  setTimeout(pollStatus, 400);
+};
+// opening the People tab
+function enterPeople() {
+  if (!pp.person) loadPeople().catch((e) => toast(e.message, true));
+}
+// "In this photo:" line in the photo dialog
+async function showPhotoPeople(p) {
+  const box = $("#pPeople");
+  box.replaceChildren();
+  let people = p.people;
+  if (!people) {
+    try { people = (await api("GET", "/api/photos/" + enc(p.name))).people; } catch (e) { people = null; }
+    if (state.dlgName !== p.name) return;
+  }
+  const named = (people || []).filter((x) => x.name);
+  box.hidden = !named.length;
+  if (!named.length) return;
+  box.append("In this photo: ");
+  named.forEach((x, i) => {
+    const a = el("a", { href: "#people", textContent: x.name });
+    a.onclick = (e) => { e.preventDefault(); $("#photoDlg").close(); openPerson(x.id).catch((er) => toast(er.message, true)); };
+    box.append(i ? ", " : "", a);
+  });
 }
 
 // ---------- statistics ----------
@@ -1512,6 +1878,9 @@ function renderHealth(h) {
   const det = $("#healthDetails");
   const rows = [
     ["Model", sys.model], ["System", sys.os], ["Kernel", sys.kernel], ["Hostname", sys.hostname], ["IP address", wifi.ip],
+    ["CPU use", sys.cpu ? sys.cpu.busy_pct + "% busy over the last " + sys.cpu.over_s + " s · photo frame " + sys.cpu.app_pct + "%"
+      + (sys.cpu.iowait_pct >= 5 ? " · waiting for the SD card " + sys.cpu.iowait_pct + "%" : "") : "measuring…"],
+    ["Busiest programs", sys.cpu && sys.cpu.top.length ? sys.cpu.top.map((t) => t.name + " " + t.pct + "%").join(" · ") : null],
     ["App version", app.version], ["Python", app.python], ["Display", app.display + " · " + (app.screen || []).join(" × ")],
     ["Photos", nf(sto.photo_count) + " photos · " + fmtMB(sto.library_mb)],
     ["Thumbnails", sto.thumbnails ? nf(sto.thumbnails.files) + " files · " + fmtMB(sto.thumbnails.mb) : null],

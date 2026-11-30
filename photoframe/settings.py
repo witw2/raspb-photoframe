@@ -9,6 +9,7 @@ log = logging.getLogger(__name__)
 DEFAULTS = {
     "interval": 15,         # seconds each photo stays on screen
     "shuffle": False,
+    "varied": False,        # varied shuffle: avoid showing similar photos close together
     "transition": "fade",   # "fade" or "none"
     "fade_ms": 800,
     "fit": "contain",       # "contain" (whole photo, black bars) or "cover" (fill screen, crop)
@@ -23,7 +24,7 @@ def _validate(key, value):
         if not 2 <= value <= 86400:
             raise PhotoError(400, "interval must be between 2 and 86400 seconds")
         return int(value) if float(value).is_integer() else float(value)
-    if key in ("shuffle", "paused"):
+    if key in ("shuffle", "paused", "varied"):
         if not isinstance(value, bool):
             raise PhotoError(400, "%s must be true or false" % key)
         return value

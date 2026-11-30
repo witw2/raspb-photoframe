@@ -342,6 +342,7 @@ saved and survive restarts. Types are strict (`true`, not `"true"`).
 |---|---|---|
 | `interval` | number, 2–86400 | Seconds per photo |
 | `shuffle` | `true`/`false` | Random order (every photo once per round) |
+| `varied` | `true`/`false` | Varied shuffle: random rounds, but the next photo is the one least like the last 12 shown (needs vectors). Takes priority over `shuffle`. The GUI sets `{"shuffle": true, "varied": true}` |
 | `transition` | `"fade"` / `"none"` | Fade only works on the fast display mode; this frame uses cuts |
 | `fade_ms` | 0–5000 | Fade length |
 | `fit` | `"contain"` / `"cover"` | Whole photo with black bars / fill the screen and crop |
@@ -489,6 +490,46 @@ Body: `{"names": [...], "label": "snow"}`. Starts on the TV with the first photo
 `DELETE /api/playlist` or a restart. Shuffle, interval and ⏮/⏭ work as usual within the
 selection, and hidden photos are skipped. `GET /api/status` shows it as
 `"selection": {"label": "snow", "count": 50}`, or `null` when all photos play.
+
+### `GET /api/varied/check?count=16`: how varied is varied shuffle?
+
+Draws `count` photos (4–40) as plain shuffle would and as varied shuffle would, using the same
+rules as the player, and includes the photos recently shown on the TV. For each photo,
+`prev` is its similarity to the photo before it and `closest` its highest similarity to the
+12 before it. Each sequence also has its averages, and `typical_pair` is the average
+similarity of two random photos, for scale. Shown on the Statistics tab.
+
+### Photos not searchable yet, and the PC helper
+
+`GET /api/status` includes `"search": {"photos", "searchable", "unsearchable", "has_vectors",
+"fingerprinting", "helper": {"online", "here", "state", "done", "total", "message", "requested"}}`.
+`here` is true when the browser asking is on the computer that runs the helper.
+
+| | |
+|---|---|
+| `POST /api/vectors/run` | ask the helper to add the missing vectors now (`409` if it isn't running) |
+| `POST /api/vectors/helper?wait=25` | used by `embed.py --helper`: reports `{"state", "done", "total", "message"}`, waits up to `wait` s, answers `{"run": true}` when the button was pressed |
+
+### People
+
+Faces are found and grouped on a PC (`tools/embed`); the frame stores the result and your edits.
+
+| | |
+|---|---|
+| `GET /api/people` (`?ignored=1` to include ignored) | `{"people": [{"id", "name", "ignored", "photos", "faces", "cover"}], "summary": {...}}`, named first |
+| `GET /api/people/{id}` / `PATCH` | one person; `{"name": "Mama"}` or `{"ignored": true}` |
+| `POST /api/people/{id}/merge` | `{"into": "<id>"}`: same person; the faces move over |
+| `GET /api/people/{id}/photos?offset=&limit=` | that person's photos (photo objects). `&names=1` adds all names, for `PUT /api/playlist` |
+| `GET /api/people/{id}/faces?offset=&limit=` | their faces, clearest first: `{"id", "photo", "crop"}` |
+| `GET /api/people/faces/{face}` | the face picture (JPEG) |
+| `DELETE /api/people/faces/{face}` | "not this person": removes the face from its group for good |
+
+`GET /api/photos/{name}` includes `"people": [{"id", "name"}]`, and search accepts
+`"person": "<id>"` (`&person=` for `similar`). `GET /api/status` has
+`search.people = {"people", "named", "faces", "todo"}`.
+
+Used by the PC tool: `GET /api/people/todo`, `GET /api/people/export`, `POST /api/people/import`,
+`PUT /api/people/crops`.
 
 ### Vector store (used by the PC tool)
 

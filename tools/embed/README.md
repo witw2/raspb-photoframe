@@ -39,6 +39,42 @@ frame gets its fingerprint within a minute or so. Right after installing, the Pi
 fingerprints the whole library at low priority (about 5 minutes for 4 GB on a Pi Zero), and
 the script tells you if some photos aren't fingerprinted yet.
 
+## People (faces)
+
+The same run also finds and groups faces for the frame's **People** tab, if the two face
+models are in `models/` (both from the OpenCV model zoo, Apache-2.0):
+
+```powershell
+mkdir models
+curl.exe -L -o models\face_detection_yunet_2023mar.onnx https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx
+curl.exe -L -o models\face_recognition_sface_2021dec.onnx https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx
+```
+
+The face fingerprints stay on this PC in `.cache/faces.npz`. The frame gets only where each face
+is, its group and a small face picture. `--faces-only` runs just this part, and `--no-faces`
+skips it.
+
+## One-click updates: the helper
+
+Leave the helper running and you never have to type the command again. It waits quietly
+(one small request to the frame every ~25 s, ~33 MB of RAM, nothing on the GPU), and when you
+press **Add them now** in the frame's GUI on this PC, it runs the update above in a separate
+process, which frees its memory when it's done.
+
+1. Create `helper-settings.cmd` next to `frame-helper.cmd`, with your addresses:
+   ```
+   set FRAME=http://192.168.1.29
+   set ARCHIVE=D:\Photos\frame
+   ```
+2. Double-click `frame-helper.cmd`. It runs in the background without a window; its log is
+   `.cache\helper.log`.
+3. To start it at login: press Win+R, type `shell:startup`, and put a shortcut to
+   `frame-helper.cmd` in the folder that opens.
+
+The button appears only in browsers on this PC. Add `--auto` to the command in
+`frame-helper.cmd` to add new photos by itself, without the button. To stop the helper, end
+`pythonw.exe` in Task Manager.
+
 Other options:
 - `--dry-run`: only report what would be done.
 - `--replace`: drop the Pi's vectors and redo everything.

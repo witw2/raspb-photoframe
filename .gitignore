@@ -6,3 +6,5 @@ photos/
 .claude/settings.local.json
 .cache/
 dist/
+tools/embed/helper-settings.cmd
+tools/embed/models/

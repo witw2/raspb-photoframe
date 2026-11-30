@@ -15,6 +15,7 @@ from .player import Player
 from .renderer import Renderer
 from .server import App, Server
 from .settings import Settings
+from .people import People
 from .stats import Stats
 from .vectors import Vectors
 
@@ -83,12 +84,13 @@ def main():
 
     web_url = "http://%s%s/" % (local_ip(), "" if args.port == 80 else ":%d" % args.port)
     stats = Stats(os.path.join(data, "stats.json"), library)
-    player = Player(library, settings, renderer, display, web_url, stats)
-    health = Health(library, renderer, display, data)
     vectors = Vectors(library, data)
+    people = People(library, vectors, data)
+    player = Player(library, settings, renderer, display, web_url, stats, vectors)
+    health = Health(library, renderer, display, data)
     try:
         app = App(library, settings, renderer, player, args.token, args.max_upload_mb, args.allow,
-                  stats=stats, health=health, vectors=vectors)
+                  stats=stats, health=health, vectors=vectors, people=people)
     except ValueError as e:
         ap.error("bad --allow network: %s" % e)
     server = Server((args.host, args.port), app)

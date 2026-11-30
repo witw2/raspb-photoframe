@@ -51,7 +51,9 @@ cache are kept.
 **Web GUI**
 - **Now on TV**: preview of the current photo, ⏮ previous (goes back
   through what was actually shown), ⏯ pause/resume, ⏭ next.
-- **Time per photo**: 5 s to 1 h presets, or type any number of seconds. **Shuffle** on/off.
+- **Time per photo**: 5 s to 1 h presets, or type any number of seconds.
+- **Order**: *In order* (library order), *Shuffle* (random, every photo once per round) or
+  *Varied*, a shuffle that keeps similar photos apart. See [Varied shuffle](#varied-shuffle).
 - **Display** button: fade or cut transition, fade length, and fit: *Whole photo*
   (black bars) or *Fill screen* (cropped).
 - **Upload**: drag photos onto the page or use "choose files". JPEG, PNG, WebP, GIF and BMP.
@@ -65,8 +67,16 @@ cache are kept.
   of them until you press **Back to all photos**. **More like this** in any photo's options
   opens the most similar photos here. This needs photo vectors made on a PC first, see
   [Smart search](#smart-search).
+- **People** tab: the faces in your photos, grouped by person. Name each group once, merge
+  groups of the same person, remove a wrong face, ignore strangers, and **Play on TV** one
+  person's photos. The photo dialog says who is in a photo, and Search can be limited to one
+  person. See [People](#people).
+- **New photos not processed yet**: on the PC that runs the helper, a notice on the Frame and
+  Search tabs says how many new photos haven't been processed for Search and People yet, with
+  an **Add them now** button. Other devices don't show it (see [Smart search](#smart-search)).
 - **Statistics** tab: how often each photo was shown, when it was last shown and how long it
-  was on screen; shows per day for the last two weeks; recently shown; never-shown photos.
+  was on screen; shows per day for the last two weeks; recently shown; never-shown photos;
+  and the **Varied shuffle check**, which shows on real photos how varied the order is.
 - **Health** tab: CPU temperature, power supply, Wi-Fi signal, SD card space, memory, load,
   uptime, and what the Wi-Fi watchdog has done. Updates every 5 seconds.
 - Keyboard: ← → to change photo, space to pause.
@@ -91,7 +101,7 @@ and must be URL-encoded (`my photo.jpg` becomes `my%20photo.jpg`).
 |---|---|
 | `GET /api/status` | current photo, paused, seconds to the next change, position, counts |
 | `POST /api/control/{next\|prev\|pause\|resume\|toggle}` | slideshow control |
-| `GET /api/settings` / `PATCH /api/settings` | `interval` (s, 2–86400), `shuffle`, `transition` (`fade`/`none`), `fade_ms`, `fit` (`contain`/`cover`), `paused` |
+| `GET /api/settings` / `PATCH /api/settings` | `interval` (s, 2–86400), `shuffle`, `varied`, `transition` (`fade`/`none`), `fade_ms`, `fit` (`contain`/`cover`), `paused` |
 | `GET /api/photos?offset=0&limit=100&q=&filter=all\|enabled\|hidden` | one page of photos (limit up to 500) and the `total` |
 | `POST /api/photos?name=x.jpg` | upload, with the file as the raw request body. Add `&overwrite=1` to replace a file with the same name |
 | `POST /api/photos` (multipart) | upload one or more files as form data |
@@ -139,6 +149,54 @@ is split three ways, so the Pi never runs the model:
 
 The Pi needs numpy for this (`install.sh` installs `python3-numpy`). numpy is loaded only
 once vectors exist, so the frame uses no extra memory until you use the feature.
+
+**New photos, one click.** Photos uploaded later have no vector until the PC script runs
+again. The GUI says so with a notice on the Frame and Search tabs. To add them with one
+click, leave the helper running on your PC: `tools/embed/frame-helper.cmd`, which can start at
+login (see [its README](tools/embed/README.md)). Browsers on that PC then show an **Add them
+now** button in the notice. Other devices don't show the notice at all: the frame shows it
+only to the address the helper checks in from.
+
+## People
+
+Who is in which photo, without tagging 10,000 photos by hand. As with search, the work
+is split so the Pi never runs a neural network:
+
+1. **Your PC** (`tools/embed`, the same script and the same **Add them now** button) finds the
+   faces in every photo with OpenCV's YuNet, and computes a 128-number "face fingerprint" with
+   OpenCV's SFace. Both models run offline. It then groups faces that belong to the same
+   person: about 14 photos/s, so ~13 minutes for 10,000 photos the first time and seconds
+   after that. The face fingerprints stay on the PC.
+2. **The Pi** gets, for each face, which photo it's in, where it is and its group, plus a
+   small 112×112 picture of the face for the People tab. That's about 1 MB of data and
+   ~4 KB of picture per face.
+3. **You** name the groups on the **People** tab. Grouping is deliberately strict, so one
+   person may come out as several groups (e.g. as a child and as an adult). Open one, pick
+   **Same person as… → Merge**. Wrong faces go with ✕ on the Faces view, and strangers' groups
+   with **Ignore**. The next run respects all of this, and new faces of a named person are
+   added to them automatically.
+
+Only faces that are large enough are used (about 40 px or more at 1080p), so tiny faces in
+crowds are skipped. Measured on 300 photos from a family library: 454 faces in 15 groups.
+
+## Varied shuffle
+
+Plain shuffle is random, so runs of similar photos happen: same event, same place, same kind
+of scene. **Varied** keeps them apart:
+
+- Each round still shows every photo exactly once; only the order changes.
+- For the next photo, the frame takes the next **64** photos of the shuffled round and shows
+  the one **least like the last 12 shown**. A candidate is scored by its closest match among
+  those 12, and the previous photo counts most.
+- It uses the vectors from [Smart search](#smart-search). Photos without a vector yet are
+  shown now and then, as if they were average.
+
+Cost on a Pi Zero: one small comparison per photo change (64 × 12 vectors), done while the
+current photo is on screen, so it doesn't slow the change down. No extra disk writes.
+
+**See it work:** Statistics tab → **Varied shuffle check**. It draws 16 photos as plain
+shuffle would and 16 as varied shuffle would, plus what the TV really showed. Under each
+photo is its similarity to the previous one, and very similar neighbours are outlined.
 
 ## Network access
 
@@ -265,6 +323,23 @@ Times are as seen by the client; a basic request takes ~35 ms there and back.
 Each search keeps the CPU busy for about 1.7 s. Computing the vectors on an RTX 3060 PC
 (`tools/embed`) ran at about 50–90 photos/s, limited by reading the 4K JPEGs from disk,
 so a 10,000-photo library takes about 3 minutes.
+
+### Varied shuffle and People (v1.5, 10,820 photos, 14,137 faces)
+
+| | |
+|---|---|
+| Varied shuffle: picking the next photo | 114 ms on average, once per photo change, while the current photo shows |
+| People list / a page of a person's photos / their faces | 0.11 s / 0.32 s / 0.17 s |
+| A face picture | 0.05 s |
+| App memory with vectors and people loaded | ~152 MB, 200–215 MB still free |
+| Face data on the SD card | `people.json` ~1.5 MB, face pictures ~47 MB |
+| PC: finding faces | ~14 photos/s (decoding 4K photos is the bottleneck): 10,518 photos in 12½ minutes, 13,681 faces |
+| PC: the helper while waiting | ~33 MB of RAM, no GPU. During a run the models load in a separate process (~0.9 GB), freed afterwards |
+
+The Health tab shows CPU use since the last refresh: the whole Pi, the photo frame, and the
+busiest programs. Use it to see whether a high load comes from the frame or from something else. Measured after
+installing 1.5.1, slideshow running with varied shuffle and the GUI in use: load 0.25–0.6, the
+frame at 3–43% CPU (photo changes, page requests), every other program under 3%.
 
 Possible speed-ups, not done: remember the last search's scores so scrolling is instant;
 precompute which vector belongs to which photo; keep the vectors pre-converted to decimals

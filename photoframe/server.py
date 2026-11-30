@@ -51,7 +51,7 @@ def is_local_client(addr, extra_networks):
 
 class App:
     def __init__(self, library, settings, renderer, player, token="", max_upload_mb=60,
-                 allow="", stats=None, health=None, vectors=None):
+                 allow="", stats=None, health=None, vectors=None, people=None):
         self.library = library
         self.settings = settings
         self.renderer = renderer
@@ -59,6 +59,7 @@ class App:
         self.stats = stats
         self.health = health
         self.vectors = vectors
+        self.people = people
         self.token = token
         self.max_upload = max_upload_mb * 1024 * 1024
         self.extra_networks = parse_networks(allow)  # None = allow everyone
@@ -83,8 +84,10 @@ class App:
 
     def photo(self, name):
         names = self.library.names()
-        return self.photo_json(name, self.library.get(name),
-                               names.index(name) + 1 if name in names else None)
+        p = self.photo_json(name, self.library.get(name), names.index(name) + 1 if name in names else None)
+        if self.people:
+            p["people"] = self.people.in_photo(name)
+        return p
 
 
 class Server(ThreadingHTTPServer):
@@ -249,6 +252,9 @@ class Handler(BaseHTTPRequestHandler):
         if r == ["status"] and method == "GET":
             st = player.status()
             st["max_upload_mb"] = app.max_upload // (1024 * 1024)
+            st["search"] = app.vectors.summary(self._client_ip()) if app.vectors else None
+            if st["search"] is not None and app.people:
+                st["search"]["people"] = app.people.summary()
             st["current_thumb"] = None
             if st["current"]:
                 try:
@@ -304,6 +310,9 @@ class Handler(BaseHTTPRequestHandler):
                 app.stats.reset()
                 return self._json({"ok": True, "since": app.stats.since})
 
+        if r and r[0] == "people":
+            return self._people(app, method, r[1:])
+
         if r and r[0] in ("vectors", "search"):
             return self._vectors(app, method, r)
 
@@ -320,6 +329,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
             if method == "GET":
                 return self._json({"selection": player.selection()})
+
+        if r == ["varied", "check"] and method == "GET":
+            from .player import VARIED_CANDIDATES, VARIED_RECENT
+            vec = self._need_vectors(app)
+            shown = [n for n, _ in list(app.stats.recent)] if app.stats else []
+            data = vec.compare_orders(self._int_param("count", 16, 4, 40), VARIED_CANDIDATES,
+                                      VARIED_RECENT, shown)
+            info = dict(lib.items())
+            for key in ("plain", "varied", "shown"):
+                for p in data[key]["photos"]:
+                    if p["name"] in info:
+                        p["thumb"] = app.photo_json(p["name"], info[p["name"]], stat=None)["thumb"]
+            return self._json(data)
 
         if r == ["rescan"] and method == "POST":
             return self._json({"changed": lib.scan(), "count": len(lib.names())})
@@ -424,6 +446,14 @@ class Handler(BaseHTTPRequestHandler):
                                           self._int_param("dim", 0, 0, 10 ** 6), data,
                                           self.query.get("replace", ["0"])[0] in ("1", "true", "yes"))
                 return self._json(dict(vec.status(), added=added, replaced=replaced))
+        if r == ["vectors", "helper"] and method == "POST":
+            body = self._read_json()
+            run = vec.helper_checkin(self._client_ip(), body if isinstance(body, dict) else {},
+                                     self._int_param("wait", 0, 0, 30))
+            return self._json({"run": run})
+        if r == ["vectors", "run"] and method == "POST":
+            vec.request_run()
+            return self._json({"ok": True})
         if r == ["vectors", "missing"] and method == "GET":
             return self._json({"missing": vec.missing(self._int_param("limit", 1000, 1, 10 ** 6)),
                                "status": vec.status()})
@@ -433,11 +463,83 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(v, list) or not v or not all(
                     isinstance(x, (int, float)) and not isinstance(x, bool) for x in v):
                 raise PhotoError(400, 'Expected {"vector": [numbers], "model": "..."}')
-            for key in ("limit", "offset", "filter", "min_score"):
+            for key in ("limit", "offset", "filter", "min_score", "person"):
                 if key in body:
                     self.query[key] = [str(body[key])]
             return self._search_results(app, v, body.get("model"))
         raise PhotoError(404 if method == "GET" else 405, "No route for %s /api/%s" % (method, "/".join(r)))
+
+    # ---- people ----------------------------------------------------------
+    def _people(self, app, method, r):
+        pp = app.people
+        if not pp:
+            raise PhotoError(404, "People are not available")
+        if r == [] and method == "GET":
+            return self._json({"people": pp.list(self.query.get("ignored", ["0"])[0] in ("1", "true")),
+                               "summary": pp.summary()})
+        if r == ["todo"] and method == "GET":
+            return self._json({"photos": pp.todo(self._int_param("limit", 1000, 1, 10 ** 6))})
+        if r == ["export"] and method == "GET":
+            return self._json(pp.export())
+        if r == ["import"] and method == "POST":
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 64 * 1024 * 1024:
+                raise PhotoError(413, "Too much at once")
+            try:
+                body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+            except ValueError:
+                raise PhotoError(400, "Body must be valid JSON")
+            return self._json({"imported": pp.import_(body if isinstance(body, dict) else {}),
+                               "summary": pp.summary()})
+        if r == ["crops"] and method == "PUT":
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 64 * 1024 * 1024:
+                raise PhotoError(413, "Too much at once")
+            return self._json({"added": pp.put_crops(self.rfile.read(length) if length else b"")})
+        if len(r) == 2 and r[0] == "faces":
+            if method == "GET":
+                data = pp.crop(r[1])
+                self.send_response(200)
+                self._cors()
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(data)
+                return
+            if method == "DELETE":
+                pp.remove_face(r[1])
+                return self._json({"ok": True})
+        if len(r) >= 1:
+            pid = r[0]
+            if len(r) == 1 and method == "GET":
+                return self._json(pp.get(pid))
+            if len(r) == 1 and method == "PATCH":
+                body = self._read_json()
+                return self._json(pp.update(pid, body if isinstance(body, dict) else {}))
+            if r[1:] == ["merge"] and method == "POST":
+                body = self._read_json()
+                return self._json(pp.merge(pid, (body or {}).get("into")))
+            if r[1:] == ["photos"] and method == "GET":
+                names = pp.photos_of(pid)
+                offset = self._int_param("offset", 0, 0, 10 ** 9)
+                limit = self._int_param("limit", 60, 1, PAGE_MAX)
+                info = dict(app.library.items())
+                return self._json({"total": len(names), "offset": offset, "limit": limit,
+                                   "version": app.library.version,
+                                   "names": names if self.query.get("names", ["0"])[0] == "1" else None,
+                                   "photos": [app.photo_json(n, info[n]) for n in names[offset:offset + limit] if n in info]})
+            if r[1:] == ["faces"] and method == "GET":
+                faces = pp.faces_of(pid)
+                offset = self._int_param("offset", 0, 0, 10 ** 9)
+                limit = self._int_param("limit", 120, 1, 1000)
+                return self._json({"total": len(faces), "faces": faces[offset:offset + limit]})
+        raise PhotoError(404 if method == "GET" else 405, "No route for %s /api/people/%s" % (method, "/".join(r)))
+
+    def _client_ip(self):
+        ip = self.client_address[0]
+        return ip[7:] if ip.startswith("::ffff:") else ip
 
     def _search_results(self, app, vector, model, exclude=None):
         """Score photos and answer with one page, best match first."""
@@ -451,6 +553,10 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             raise PhotoError(400, "min_score must be a number")
         items = app.library.items()
+        person = self.query.get("person", [""])[0]
+        if person and app.people:
+            only = set(app.people.photos_of(person))
+            items = [(n, i) for n, i in items if n in only]
         info = {n: i for n, i in items}
         position = {n: p for p, (n, _) in enumerate(items, 1)}
         names = [n for n, i in items if n != exclude and (

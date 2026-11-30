@@ -4,3 +4,4 @@ sentencepiece
 protobuf
 numpy
 pillow
+opencv-python   # People: face detection and recognition

@@ -159,6 +159,51 @@ class Health:
     def _p(self, path):
         return os.path.join(self.root, path.lstrip("/"))
 
+    def _cpu(self):
+        """CPU use since the previous call: whole system, this app, and the busiest programs."""
+        try:
+            tick = os.sysconf("SC_CLK_TCK")
+        except (AttributeError, ValueError, OSError):
+            return None
+        stat = _read(self._p("/proc/stat"), "") or ""
+        if not stat.startswith("cpu "):
+            return None
+        f = [int(x) for x in stat.splitlines()[0].split()[1:]]
+        total, idle, iowait = sum(f[:8]), f[3], f[4]
+        procs = {}
+        try:
+            pids = [d for d in os.listdir(self._p("/proc")) if d.isdigit()]
+        except OSError:
+            pids = []
+        for pid in pids:
+            raw = _read(self._p("/proc/%s/stat" % pid))
+            if not raw or ")" not in raw:
+                continue
+            name = raw[raw.index("(") + 1:raw.rindex(")")]
+            rest = raw[raw.rindex(")") + 2:].split()
+            try:
+                procs[pid] = (name, int(rest[11]) + int(rest[12]))
+            except (IndexError, ValueError):
+                continue
+        now = (time.monotonic(), total, idle, iowait, procs)
+        prev, self._cpu_prev = getattr(self, "_cpu_prev", None), now
+        if not prev or now[1] <= prev[1]:
+            return None
+        span = now[1] - prev[1]
+        busy = span - (now[2] - prev[2]) - (now[3] - prev[3])
+        secs = max(0.001, now[0] - prev[0])
+        me = str(os.getpid())
+        top = []
+        for pid, (name, t) in procs.items():
+            old = prev[4].get(pid)
+            if old and old[0] == name and t > old[1]:
+                top.append((round(100 * (t - old[1]) / tick / secs, 1), name, pid))
+        top.sort(reverse=True)
+        return {"over_s": round(secs), "busy_pct": round(100 * busy / span, 1),
+                "iowait_pct": round(100 * (now[3] - prev[3]) / span, 1),
+                "app_pct": next((p for p, _, pid in top if pid == me), 0.0),
+                "top": [{"name": n, "pid": int(pid), "pct": p} for p, n, pid in top[:5]]}
+
     def collect(self):
         with self._lock:
             at, data = self._cache
@@ -200,6 +245,7 @@ class Health:
         wifi.update({"interface": iface, "ssid": ssid, "ip": local_ip(),
                      "connected": bool(wifi.get("signal_dbm") is not None or ssid)})
 
+        cpu = self._cpu()
         rss = None
         for line in (_read("/proc/self/status", "") or "").splitlines():
             if line.startswith("VmRSS:"):
@@ -256,6 +302,7 @@ class Health:
                 "cpu_temp_c": round(int(temp) / 1000, 1) if temp and temp.lstrip("-").isdigit() else None,
                 "memory_total_mb": meminfo.get("MemTotal"),
                 "memory_available_mb": meminfo.get("MemAvailable"),
+                "cpu": cpu,   # since the previous health check (None on the first one)
                 "power": parse_throttled(_run(["vcgencmd", "get_throttled"])),
             },
             "wifi": wifi,

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Photo Frame API",
-    "version": "1.3.0",
+    "version": "1.5.1",
     "description": "REST API of the Raspberry Pi photo frame. Full guide with scripting advice: API.md in the project.\n\n**\"Try it out\" acts on the real frame**: uploads appear on the TV and deletes are permanent.\n\nPhoto names are file names (case-sensitive). Uploading a name that already exists stores a copy as `name-1.jpg` unless `overwrite=1` is set. Only devices on the local network can call the API."
   },
   "servers": [
@@ -31,6 +31,10 @@
     {
       "name": "Search & similar photos",
       "description": "Image vectors made on a PC (tools/embed), text search, \"more like this\", and playing a temporary selection on the TV"
+    },
+    {
+      "name": "People",
+      "description": "Faces found and grouped on a PC; names, merges and removals made here"
     }
   ],
   "security": [
@@ -1256,6 +1260,705 @@
           }
         }
       }
+    },
+    "/api/varied/check": {
+      "get": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "Compare plain and varied shuffle on real photos",
+        "operationId": "variedCheck",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 16,
+              "minimum": 4,
+              "maximum": 40
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Three sequences with similarities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "plain": {
+                      "type": "object",
+                      "properties": {
+                        "photos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "thumb": {
+                                "type": "string"
+                              },
+                              "prev": {
+                                "type": "number",
+                                "nullable": true,
+                                "description": "similarity to the photo before"
+                              },
+                              "closest": {
+                                "type": "number",
+                                "nullable": true,
+                                "description": "highest similarity to the 12 before"
+                              }
+                            }
+                          }
+                        },
+                        "avg_prev": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "avg_closest": {
+                          "type": "number",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "varied": {
+                      "type": "object",
+                      "properties": {
+                        "photos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "thumb": {
+                                "type": "string"
+                              },
+                              "prev": {
+                                "type": "number",
+                                "nullable": true,
+                                "description": "similarity to the photo before"
+                              },
+                              "closest": {
+                                "type": "number",
+                                "nullable": true,
+                                "description": "highest similarity to the 12 before"
+                              }
+                            }
+                          }
+                        },
+                        "avg_prev": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "avg_closest": {
+                          "type": "number",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "shown": {
+                      "type": "object",
+                      "properties": {
+                        "photos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "thumb": {
+                                "type": "string"
+                              },
+                              "prev": {
+                                "type": "number",
+                                "nullable": true,
+                                "description": "similarity to the photo before"
+                              },
+                              "closest": {
+                                "type": "number",
+                                "nullable": true,
+                                "description": "highest similarity to the 12 before"
+                              }
+                            }
+                          }
+                        },
+                        "avg_prev": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "avg_closest": {
+                          "type": "number",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "typical_pair": {
+                      "type": "number"
+                    },
+                    "candidates": {
+                      "type": "integer"
+                    },
+                    "recent": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/vectors/run": {
+      "post": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "Ask the PC helper to add missing vectors now",
+        "operationId": "runHelper",
+        "responses": {
+          "200": {
+            "description": "Requested",
+            "content": {
+              "application/json": {
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/vectors/helper": {
+      "post": {
+        "tags": [
+          "Search & similar photos"
+        ],
+        "summary": "PC helper check-in (used by embed.py --helper)",
+        "operationId": "helperCheckin",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "maximum": 30
+            },
+            "description": "long-poll seconds"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "idle",
+                      "running"
+                    ]
+                  },
+                  "done": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Whether to start a run",
+            "content": {
+              "application/json": {
+                "example": {
+                  "run": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people": {
+      "get": {
+        "tags": [
+          "People"
+        ],
+        "summary": "All people (named first)",
+        "operationId": "listPeople",
+        "parameters": [
+          {
+            "name": "ignored",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "People",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Person"
+                      }
+                    },
+                    "summary": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "People"
+        ],
+        "summary": "One person",
+        "operationId": "getPerson",
+        "responses": {
+          "200": {
+            "description": "Person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "People"
+        ],
+        "summary": "Name or ignore a person",
+        "operationId": "updatePerson",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "ignored": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/people/{id}/merge": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "People"
+        ],
+        "summary": "Merge into another person",
+        "operationId": "mergePerson",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "into"
+                ],
+                "properties": {
+                  "into": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The person merged into",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/people/{id}/photos": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "People"
+        ],
+        "summary": "Photos of this person",
+        "operationId": "personPhotos",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "names",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Photos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "photos": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Photo"
+                      }
+                    },
+                    "names": {
+                      "type": "array",
+                      "nullable": true,
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/{id}/faces": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "People"
+        ],
+        "summary": "Faces of this person, clearest first",
+        "operationId": "personFaces",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Faces",
+            "content": {
+              "application/json": {
+                "example": {
+                  "total": 85,
+                  "faces": [
+                    {
+                      "id": "49c6988464582cfc-0",
+                      "photo": "IMG_0042.jpg",
+                      "crop": "/api/people/faces/49c6988464582cfc-0"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/faces/{face}": {
+      "parameters": [
+        {
+          "name": "face",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "People"
+        ],
+        "summary": "Face picture",
+        "operationId": "facePicture",
+        "responses": {
+          "200": {
+            "description": "JPEG",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "People"
+        ],
+        "summary": "Not this person: remove the face from its group",
+        "operationId": "removeFace",
+        "responses": {
+          "200": {
+            "description": "Removed",
+            "content": {
+              "application/json": {
+                "example": {
+                  "ok": true
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/people/todo": {
+      "get": {
+        "tags": [
+          "People"
+        ],
+        "summary": "Photos not yet checked for faces (PC tool)",
+        "operationId": "peopleTodo",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/export": {
+      "get": {
+        "tags": [
+          "People"
+        ],
+        "summary": "Current groups, removals and stored pictures (PC tool)",
+        "operationId": "peopleExport",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/import": {
+      "post": {
+        "tags": [
+          "People"
+        ],
+        "summary": "Faces and groups from the PC tool",
+        "operationId": "peopleImport",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {}
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/crops": {
+      "put": {
+        "tags": [
+          "People"
+        ],
+        "summary": "Face pictures from the PC tool (binary)",
+        "operationId": "peopleCrops",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "example": {}
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1426,6 +2129,10 @@
           },
           "paused": {
             "type": "boolean"
+          },
+          "varied": {
+            "type": "boolean",
+            "description": "Varied shuffle: the next photo is the one least like the last 12 shown (needs vectors). Takes priority over shuffle."
           }
         }
       },
@@ -1508,6 +2215,71 @@
               },
               "count": {
                 "type": "integer"
+              }
+            }
+          },
+          "varied": {
+            "type": "boolean"
+          },
+          "order": {
+            "type": "string",
+            "enum": [
+              "in_order",
+              "shuffle",
+              "varied"
+            ]
+          },
+          "search": {
+            "type": "object",
+            "nullable": true,
+            "description": "Photos without vectors, and the PC helper",
+            "properties": {
+              "photos": {
+                "type": "integer"
+              },
+              "searchable": {
+                "type": "integer"
+              },
+              "unsearchable": {
+                "type": "integer"
+              },
+              "has_vectors": {
+                "type": "boolean"
+              },
+              "fingerprinting": {
+                "type": "boolean"
+              },
+              "helper": {
+                "type": "object",
+                "properties": {
+                  "online": {
+                    "type": "boolean"
+                  },
+                  "here": {
+                    "type": "boolean",
+                    "description": "the asking browser is on the helper's computer"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "offline",
+                      "idle",
+                      "running"
+                    ]
+                  },
+                  "done": {
+                    "type": "integer"
+                  },
+                  "total": {
+                    "type": "integer"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "requested": {
+                    "type": "boolean"
+                  }
+                }
               }
             }
           }
@@ -2030,6 +2802,31 @@
                 }
               ]
             }
+          }
+        }
+      },
+      "Person": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "ignored": {
+            "type": "boolean"
+          },
+          "photos": {
+            "type": "integer"
+          },
+          "faces": {
+            "type": "integer"
+          },
+          "cover": {
+            "type": "string",
+            "nullable": true
           }
         }
       }

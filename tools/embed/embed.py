@@ -68,6 +68,9 @@ class Pi:
     def file(self, name):
         return self._req("GET", "/api/photos/%s/file" % urllib.parse.quote(name, safe=""), timeout=300)
 
+    def put_bytes(self, path, data):
+        return json.loads(self._req("PUT", path, data, "application/octet-stream", timeout=600))
+
     def put_vectors(self, records, dim, replace):
         q = urllib.parse.urlencode({"model": MODEL_ID, "dim": dim, "replace": int(replace)})
         return json.loads(self._req("PUT", "/api/vectors?" + q, b"".join(records),
@@ -198,7 +201,22 @@ def to_record(sha1hex, vec):
 
 
 # ---- commands ------------------------------------------------------------
-def sync(args, pi):
+def run_all(args, pi, progress=None):
+    """Vectors first (search, varied shuffle), then faces (People). Returns photos processed."""
+    added = 0 if args.faces_only else sync(args, pi, progress)
+    if not args.no_faces:
+        import faces
+        if os.path.exists(faces.DET_MODEL) and os.path.exists(faces.REC_MODEL):
+            find = (lambda wanted: find_in_archive(args.archive, wanted)) if args.archive else (lambda wanted: {})
+            added += faces.sync_faces(args, pi, find, progress)
+        else:
+            print("People: face models not found in tools/embed/models, skipping (see README)")
+    return added
+
+
+def sync(args, pi, progress=None):
+    """Compute and upload vectors for the photos that lack one. Returns how many were added."""
+    report = progress or (lambda *a: None)
     st = pi.json("GET", "/api/vectors")
     if st.get("model") and st["model"] != MODEL_ID and not args.replace:
         raise SystemExit("The Pi has vectors from %s. Run with --replace to start over with %s."
@@ -213,8 +231,9 @@ def sync(args, pi):
         st["photos"], st["with_vector"], len(missing),
         "" if not unhashed else ", %d not fingerprinted yet (run again later for those)" % unhashed))
     if not missing:
-        return
+        return 0
 
+    report("Looking for %d photos on this PC" % len(missing), 0, len(missing))
     wanted = {m["sha1"]: m["size"] for m in missing}
     local = {}
     if args.archive:
@@ -226,9 +245,10 @@ def sync(args, pi):
     if remote:
         print("  %d will be downloaded from the Pi (slower)" % len(remote))
     if args.dry_run:
-        return
+        return 0
 
     print("Loading %s..." % MODEL_ID, flush=True)
+    report("Loading the model", 0, len(missing))
     enc = Encoder()
     dim = None
     records, done, failed, t0 = [], 0, 0, time.time()
@@ -263,6 +283,7 @@ def sync(args, pi):
                 batch = []
                 rate = done / (time.time() - t0)
                 print("  %d / %d  (%.0f photos/s)" % (done, len(missing), rate), flush=True)
+                report("Adding photos", done, len(missing))
                 flush()
         if batch:
             vecs = enc.images([im for _, im in batch])
@@ -272,6 +293,122 @@ def sync(args, pi):
     flush(final=True)
     print("Done: %d photos in %.0f s%s." % (done, time.time() - t0,
                                             "" if not failed else ", %d skipped" % failed))
+    del enc
+    try:
+        import torch
+        torch.cuda.empty_cache()   # give the GPU memory back while the helper waits
+    except Exception:
+        pass
+    return done
+
+
+def helper(args, pi):
+    """Wait for the "Add them now" button in the frame's web GUI, then sync.
+
+    Checks in with the frame by long-polling (one request every ~25 s), so the button
+    appears only in browsers on this PC: the frame shows it to the address the helper
+    checks in from. Also re-runs by itself when photos that were still being
+    fingerprinted during a run are ready, and with --auto whenever photos lack vectors.
+    """
+    state = {"state": "idle", "done": 0, "total": 0, "message": "Ready"}
+    pending = False
+    print("Helper started: waiting for the button on %s (Ctrl+C to stop)" % pi.base, flush=True)
+
+    def send(st, wait=0):
+        return pi.json("POST", "/api/vectors/helper?wait=%d" % wait, st)
+
+    while True:
+        try:
+            run = send(state, wait=25)["run"]
+            if not run and (pending or args.auto):
+                v = pi.json("GET", "/api/vectors")
+                ready = v["photos"] - v["with_vector"] > 0 and not v["fingerprinting"]
+                if ready and v["missing"] > 0:
+                    run = True
+                elif args.auto and not args.no_faces and not v["fingerprinting"]:
+                    ppl = pi.json("GET", "/api/status")["search"].get("people") or {}
+                    run = bool(ppl.get("todo"))
+                elif pending and not v["fingerprinting"]:
+                    pending = False
+        except SystemExit as e:
+            print(time.strftime("%H:%M:%S"), "frame not reachable, retrying in 60 s:", e, flush=True)
+            time.sleep(60)
+            continue
+        if not run:
+            continue
+
+        print(time.strftime("%H:%M:%S"), "starting a run", flush=True)
+        last = [0.0]
+
+        def progress(message, done, total):
+            if time.time() - last[0] < 2 and done < total:
+                return
+            last[0] = time.time()
+            try:
+                send({"state": "running", "done": done, "total": total, "message": message})
+            except SystemExit:
+                pass
+
+        try:
+            progress("Starting", 0, 0)
+            added = run_child(args, pi)
+            v = pi.json("GET", "/api/vectors")
+            waiting = v["photos"] - v["fingerprinted"]
+            pending = waiting > 0
+            msg = "Done: %d new photos processed" % added if added else "Nothing to add"
+            if waiting:
+                msg += "; %d more once the frame has fingerprinted them" % waiting
+            state = {"state": "idle", "done": added, "total": added, "message": msg}
+        except SystemExit as e:
+            state = {"state": "idle", "done": 0, "total": 0, "message": "Failed: %s" % e}
+        except Exception as e:
+            state = {"state": "idle", "done": 0, "total": 0, "message": "Failed: %s" % e}
+        print(time.strftime("%H:%M:%S"), state["message"], flush=True)
+
+
+def run_child(args, pi):
+    """Run the job in a separate process, so the waiting helper stays small: PyTorch and
+    the models (~0.9 GB of RAM) are freed when the job ends."""
+    import subprocess
+    cmd = [sys.executable, os.path.abspath(__file__), "--pi", pi.base, "--child-run"]
+    for a in args.archive:
+        cmd += ["--archive", a]
+    for flag in ("no_faces", "faces_only"):
+        if getattr(args, flag):
+            cmd.append("--" + flag.replace("_", "-"))
+    env = dict(os.environ, PHOTOFRAME_TOKEN=args.token or "", PYTHONIOENCODING="utf-8")
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
+                            text=True, encoding="utf-8", errors="replace",
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    result, last = 0, ""
+    for line in proc.stdout:
+        if line.startswith("RESULT "):
+            result = int(line.split()[1])
+            continue
+        if "Loading weights" in line or "[transformers]" in line:
+            continue
+        last = line.strip() or last
+        print(line, end="", flush=True)
+    if proc.wait() != 0:
+        raise SystemExit(last or "the run stopped with code %d" % proc.returncode)
+    return result
+
+
+def child_run(args, pi):
+    """The job itself, started by the helper: reports progress to the frame directly."""
+    last = [0.0]
+
+    def progress(message, done, total):
+        if time.time() - last[0] < 2 and done < total:
+            return
+        last[0] = time.time()
+        try:
+            pi.json("POST", "/api/vectors/helper?wait=0",
+                    {"state": "running", "done": done, "total": total, "message": message})
+        except SystemExit:
+            pass
+
+    print("RESULT %d" % run_all(args, pi, progress), flush=True)
 
 
 def query(args, pi):
@@ -297,14 +434,32 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="only report what would be done")
     ap.add_argument("--query", help="test: search the frame for this text and print the best matches")
     ap.add_argument("--top", type=int, default=10)
+    ap.add_argument("--helper", action="store_true",
+                    help="keep running and add new photos when you press the button in the frame's GUI")
+    ap.add_argument("--child-run", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--faces-only", action="store_true", help="only find and group faces (People)")
+    ap.add_argument("--no-faces", action="store_true", help="skip faces (People)")
+    ap.add_argument("--auto", action="store_true",
+                    help="with --helper: add new photos by itself, without waiting for the button")
     args = ap.parse_args()
-    if sys.platform == "win32":
+    if sys.stdout is None:   # started with pythonw (no console): log to a file instead
+        os.makedirs(os.path.join(HERE, ".cache"), exist_ok=True)
+        sys.stdout = sys.stderr = open(os.path.join(HERE, ".cache", "helper.log"), "a",
+                                       encoding="utf-8", buffering=1)
+    elif sys.platform == "win32":
         sys.stdout.reconfigure(encoding="utf-8")
     pi = Pi(args.pi, args.token)
     if args.query:
         query(args, pi)
+    elif args.child_run:
+        child_run(args, pi)
+    elif args.helper:
+        try:
+            helper(args, pi)
+        except KeyboardInterrupt:
+            pass
     else:
-        sync(args, pi)
+        run_all(args, pi)
 
 
 if __name__ == "__main__":
