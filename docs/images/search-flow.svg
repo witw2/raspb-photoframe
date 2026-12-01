@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="520" viewBox="0 0 760 520" role="img" aria-label="A search is one text encoding in the browser and one matrix product on the Pi">
+<style>
+  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .t { font-size: 15px; font-weight: 600; }
+  .n { font-size: 13px; font-weight: 600; }
+  .l { font-size: 11.5px; fill: #59636e; }
+  .h { font-size: 13px; font-weight: 600; fill: #59636e; }
+  .box { fill: none; stroke: #8c959f; stroke-width: 1.25; }
+  .acc { fill: #0969da; fill-opacity: 0.08; stroke: #0969da; stroke-width: 2; }
+  .wire { fill: none; stroke: #8c959f; stroke-width: 1.25; }
+  .tip { fill: #8c959f; }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #e6edf3; }
+    .l, .h { fill: #9198a1; }
+    .box, .wire { stroke: #6e7681; }
+    .tip { fill: #6e7681; }
+    .acc { fill: #4493f8; fill-opacity: 0.14; stroke: #4493f8; }
+  }
+</style><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="tip" d="M0 0L10 5L0 10z"/></marker></defs>
+<text x="24" y="30" class="t">A search is one text encoding in the browser and one matrix product on the Pi</text>
+<text x="36" y="64" class="h">Browser</text>
+<text x="280" y="64" class="h">Pi: server</text>
+<text x="522" y="64" class="h">Pi: data in memory</text>
+<path d="M138 136V150" class="wire" marker-end="url(#a)"/>
+<path d="M240 180H382V222" class="wire" marker-end="url(#a)"/>
+<path d="M522 252H486" class="wire" marker-end="url(#a)"/>
+<path d="M382 280V294" class="wire" marker-end="url(#a)"/>
+<path d="M522 324H486" class="wire" marker-end="url(#a)"/>
+<path d="M382 352V366" class="wire" marker-end="url(#a)"/>
+<path d="M280 396H138V438" class="wire" marker-end="url(#a)"/>
+<rect x="36" y="80" width="204" height="56" rx="8" class="box"/>
+<text x="48" y="104" class="n">Type a search</text>
+<text x="48" y="120" class="l">plus filters: years, person</text>
+<rect x="36" y="152" width="204" height="56" rx="8" class="box"/>
+<text x="48" y="176" class="n">Text to 768 numbers</text>
+<text x="48" y="192" class="l">SigLIP 2 text tower, q8</text>
+<text x="250" y="158" class="l">POST /api/search</text>
+<text x="250" y="172" class="l">query + filters</text>
+<rect x="280" y="224" width="204" height="56" rx="8" class="box"/>
+<text x="292" y="248" class="n">Pick the candidates</text>
+<text x="292" y="264" class="l">person, dates, camera</text>
+<rect x="522" y="224" width="204" height="56" rx="8" class="box"/>
+<text x="534" y="248" class="n">people.json, exif.json</text>
+<text x="534" y="264" class="l">hashmaps: person to photos</text>
+<rect x="280" y="296" width="204" height="56" rx="8" class="acc"/>
+<text x="292" y="320" class="n">Score every candidate</text>
+<text x="292" y="336" class="l">int8 rows x query, numpy</text>
+<rect x="522" y="296" width="204" height="56" rx="8" class="box"/>
+<text x="534" y="320" class="n">vectors.bin in RAM</text>
+<text x="534" y="336" class="l">10,818 x 768 int8, 8 MB</text>
+<text x="534" y="376" class="l">about 1.7 s on the Pi Zero</text>
+<rect x="280" y="368" width="204" height="56" rx="8" class="box"/>
+<text x="292" y="392" class="n">Sort, take one page</text>
+<text x="292" y="408" class="l">60 best names + scores</text>
+<text x="272" y="388" class="l" text-anchor="end">names + scores, JSON</text>
+<rect x="36" y="440" width="204" height="56" rx="8" class="box"/>
+<text x="48" y="464" class="n">Show the results</text>
+<text x="48" y="480" class="l">thumbnails load per tile</text>
+</svg>

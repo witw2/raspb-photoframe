@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="824" viewBox="0 0 760 824" role="img" aria-label="The PC thinks once, the Pi stores and serves, the browser asks">
+<style>
+  text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+  .t { font-size: 15px; font-weight: 600; }
+  .n { font-size: 13px; font-weight: 600; }
+  .l { font-size: 11.5px; fill: #59636e; }
+  .h { font-size: 13px; font-weight: 600; fill: #59636e; }
+  .box { fill: none; stroke: #8c959f; stroke-width: 1.25; }
+  .acc { fill: #0969da; fill-opacity: 0.08; stroke: #0969da; stroke-width: 2; }
+  .wire { fill: none; stroke: #8c959f; stroke-width: 1.25; }
+  .tip { fill: #8c959f; }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #e6edf3; }
+    .l, .h { fill: #9198a1; }
+    .box, .wire { stroke: #6e7681; }
+    .tip { fill: #6e7681; }
+    .acc { fill: #4493f8; fill-opacity: 0.14; stroke: #4493f8; }
+  }
+</style><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="tip" d="M0 0L10 5L0 10z"/></marker></defs>
+<text x="24" y="30" class="t">The PC thinks once, the Pi stores and serves, the browser asks</text>
+<rect x="24" y="56" width="332" height="360" rx="8" class="box"/>
+<text x="40" y="78" class="n">PC with an NVIDIA GPU: thinks once per photo</text>
+<rect x="40" y="88" width="300" height="56" rx="8" class="box"/>
+<text x="52" y="112" class="n">embed.py: image vectors</text>
+<text x="52" y="128" class="l">SigLIP 2 on the GPU (CUDA, fp16)</text>
+<rect x="40" y="152" width="300" height="56" rx="8" class="box"/>
+<text x="52" y="176" class="n">faces.py: People</text>
+<text x="52" y="192" class="l">YuNet finds faces, SFace describes them</text>
+<rect x="40" y="216" width="300" height="56" rx="8" class="box"/>
+<text x="52" y="240" class="n">mapper.py: the map layout</text>
+<text x="52" y="256" class="l">t-SNE in 2D and 3D, 6 nearest neighbours</text>
+<rect x="40" y="280" width="300" height="56" rx="8" class="box"/>
+<text x="52" y="304" class="n">Helper (frame-helper.cmd)</text>
+<text x="52" y="320" class="l">waits for Add them now, ~33 MB idle</text>
+<rect x="40" y="344" width="300" height="56" rx="8" class="box"/>
+<text x="52" y="368" class="n">video.py, deploy.ps1</text>
+<text x="52" y="384" class="l">MP4 flight through the map; updates</text>
+<rect x="404" y="56" width="332" height="232" rx="8" class="box"/>
+<text x="420" y="78" class="n">Browser: asks, on each person's device</text>
+<rect x="420" y="88" width="300" height="56" rx="8" class="box"/>
+<text x="432" y="112" class="n">Web GUI (index.html)</text>
+<text x="432" y="128" class="l">six tabs, one file served by the Pi</text>
+<rect x="420" y="152" width="300" height="56" rx="8" class="box"/>
+<text x="432" y="176" class="n">Transformers.js + SigLIP 2</text>
+<text x="432" y="192" class="l">turns search text into 768 numbers</text>
+<rect x="420" y="216" width="300" height="56" rx="8" class="box"/>
+<text x="432" y="240" class="n">three.js (WebGL)</text>
+<text x="432" y="256" class="l">draws the 2D/3D map from atlas sheets</text>
+<path d="M72 416V494" class="wire" marker-end="url(#a)"/>
+<path d="M232 496V418" class="wire" marker-end="url(#a)"/>
+<path d="M452 288V494" class="wire" marker-end="url(#a)"/>
+<path d="M640 496V290" class="wire" marker-end="url(#a)"/>
+<path d="M148 704V742" class="wire" marker-end="url(#a)"/>
+<text x="82" y="450" class="l">vectors, faces,</text>
+<text x="82" y="466" class="l">map layout</text>
+<text x="242" y="450" class="l">photos it lacks,</text>
+<text x="242" y="466" class="l">run requests</text>
+<text x="462" y="372" class="l">search vector,</text>
+<text x="462" y="388" class="l">commands</text>
+<text x="630" y="440" class="l" text-anchor="end">results, pictures,</text>
+<text x="630" y="456" class="l" text-anchor="end">map + atlas sheets</text>
+<rect x="24" y="496" width="712" height="208" rx="8" class="acc"/>
+<text x="40" y="518" class="n">Raspberry Pi Zero W: stores, serves and shows, all day</text>
+<rect x="40" y="528" width="216" height="72" rx="8" class="box"/>
+<text x="52" y="552" class="n">Player + display</text>
+<text x="52" y="568" class="l">slideshow, shuffle, varied</text>
+<text x="52" y="584" class="l">pygame on KMS, cross-fades</text>
+<rect x="272" y="528" width="216" height="72" rx="8" class="box"/>
+<text x="284" y="552" class="n">Renderer</text>
+<text x="284" y="568" class="l">thumbnails for the GUI</text>
+<text x="284" y="584" class="l">next frame ready in advance</text>
+<rect x="504" y="528" width="216" height="72" rx="8" class="box"/>
+<text x="516" y="552" class="n">HTTP server</text>
+<text x="516" y="568" class="l">REST API + one-page GUI</text>
+<text x="516" y="584" class="l">Python standard library</text>
+<rect x="40" y="616" width="216" height="72" rx="8" class="box"/>
+<text x="52" y="640" class="n">Vectors</text>
+<text x="52" y="656" class="l">SHA-1 fingerprints</text>
+<text x="52" y="672" class="l">int8 store, numpy search</text>
+<rect x="272" y="616" width="216" height="72" rx="8" class="box"/>
+<text x="284" y="640" class="n">People + Meta</text>
+<text x="284" y="656" class="l">face groups, names, crops</text>
+<text x="284" y="672" class="l">dates and cameras</text>
+<rect x="504" y="616" width="216" height="72" rx="8" class="box"/>
+<text x="516" y="640" class="n">PhotoMap</text>
+<text x="516" y="656" class="l">the layout as JSON</text>
+<text x="516" y="672" class="l">atlas: 43 sheets of 256</text>
+<rect x="48" y="744" width="200" height="56" rx="8" class="box"/>
+<text x="60" y="768" class="n">4K TV</text>
+<text x="60" y="784" class="l">HDMI 1080p, TV upscales</text>
+</svg>

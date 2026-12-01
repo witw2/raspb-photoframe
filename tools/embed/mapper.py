@@ -3,7 +3,7 @@
 Input: the image vectors, downloaded from the frame (/api/vectors/file, ~9 MB).
 Layout: t-SNE, written here in PyTorch so it runs on the GPU with no extra packages.
   Exact (not Barnes-Hut): for ~10,000 photos the full n x n matrices fit easily in a
-  12 GB GPU and 1,000 iterations take seconds.
+  12 GB GPU and 1,000 iterations take about 45 s on an RTX 3060.
 New photos: placed next to their nearest neighbours in the existing map, so the map
   doesn't reshuffle on every upload. A full re-layout happens when more than 10% of
   the photos are new, or with --map-rebuild.
